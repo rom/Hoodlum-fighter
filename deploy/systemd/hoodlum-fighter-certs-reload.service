@@ -1,0 +1,19 @@
+# Triggered by hoodlum-fighter-certs-reload.path. "systemctl reload" sends SIGHUP
+# (ExecReload= of hoodlum-fighter.service); the server swaps the certificate for new
+# handshakes without dropping open connections. Does nothing when hoodlum-fighter is
+# not running.
+[Unit]
+Description=Reload the hoodlum-fighter TLS certificate
+Documentation=file:///usr/local/share/doc/hoodlum-fighter/SECURITY.md
+After=hoodlum-fighter.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl try-reload-or-restart --no-block hoodlum-fighter.service
+# This helper only talks to PID 1 over D-Bus.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX

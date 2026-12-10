@@ -1,0 +1,122 @@
+## <summary>Hoodlum Fighter (hoodlum) street-fighting arcade game server.</summary>
+
+########################################
+## <summary>
+##	Execute hoodlum in the hoodlum domain.
+## </summary>
+## <param name="domain">
+##	<summary>Domain allowed to transition.</summary>
+## </param>
+#
+interface(`hoodlum_domtrans',`
+	gen_require(`
+		type hoodlum_t, hoodlum_exec_t;
+	')
+
+	corecmd_search_bin($1)
+	domtrans_pattern($1, hoodlum_exec_t, hoodlum_t)
+')
+
+########################################
+## <summary>
+##	Read the hoodlum configuration.
+## </summary>
+## <param name="domain">
+##	<summary>Domain allowed access.</summary>
+## </param>
+#
+interface(`hoodlum_read_config',`
+	gen_require(`
+		type hoodlum_etc_t;
+	')
+
+	files_search_etc($1)
+	read_files_pattern($1, hoodlum_etc_t, hoodlum_etc_t)
+	list_dirs_pattern($1, hoodlum_etc_t, hoodlum_etc_t)
+')
+
+########################################
+## <summary>
+##	Install TLS certificates for hoodlum
+##	(e.g. a certbot deploy hook domain).
+## </summary>
+## <param name="domain">
+##	<summary>Domain allowed access.</summary>
+## </param>
+#
+interface(`hoodlum_manage_certs',`
+	gen_require(`
+		type hoodlum_etc_t, hoodlum_cert_t;
+	')
+
+	list_dirs_pattern($1, hoodlum_etc_t, hoodlum_etc_t)
+	manage_files_pattern($1, hoodlum_cert_t, hoodlum_cert_t)
+')
+
+########################################
+## <summary>
+##	Write ACME HTTP-01 challenge files into the hoodlum webroot.
+## </summary>
+## <param name="domain">
+##	<summary>Domain allowed access.</summary>
+## </param>
+#
+interface(`hoodlum_manage_acme',`
+	gen_require(`
+		type hoodlum_var_lib_t, hoodlum_acme_t;
+	')
+
+	files_search_var_lib($1)
+	search_dirs_pattern($1, hoodlum_var_lib_t, hoodlum_var_lib_t)
+	manage_dirs_pattern($1, hoodlum_acme_t, hoodlum_acme_t)
+	manage_files_pattern($1, hoodlum_acme_t, hoodlum_acme_t)
+')
+
+########################################
+## <summary>
+##	Manage the hoodlum service with systemctl.
+## </summary>
+## <param name="domain">
+##	<summary>Domain allowed access.</summary>
+## </param>
+#
+interface(`hoodlum_systemctl',`
+	gen_require(`
+		type hoodlum_t, hoodlum_unit_file_t;
+	')
+
+	systemd_exec_systemctl($1)
+	init_reload_services($1)
+	allow $1 hoodlum_unit_file_t:file read_file_perms;
+	allow $1 hoodlum_unit_file_t:service manage_service_perms;
+	ps_process_pattern($1, hoodlum_t)
+')
+
+########################################
+## <summary>
+##	All of the rules required to administrate
+##	an hoodlum environment.
+## </summary>
+## <param name="domain">
+##	<summary>Domain allowed access.</summary>
+## </param>
+## <param name="role">
+##	<summary>Role allowed access.</summary>
+## </param>
+#
+interface(`hoodlum_admin',`
+	gen_require(`
+		type hoodlum_t, hoodlum_etc_t, hoodlum_cert_t;
+		type hoodlum_var_lib_t, hoodlum_acme_t;
+	')
+
+	allow $1 hoodlum_t:process { ptrace signal_perms };
+	ps_process_pattern($1, hoodlum_t)
+
+	files_search_etc($1)
+	admin_pattern($1, { hoodlum_etc_t hoodlum_cert_t })
+	files_search_var_lib($1)
+	admin_pattern($1, { hoodlum_var_lib_t hoodlum_acme_t })
+
+	hoodlum_systemctl($1)
+')

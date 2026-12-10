@@ -1,0 +1,54 @@
+{
+  "listen": "0.0.0.0",
+  "port": 8095,
+  "dataDir": "/var/lib/hoodlum-fighter",
+  "logLevel": "info",
+  "logFormat": "text",
+  "trustProxyHeaders": false,
+  "trustedProxies": ["127.0.0.0/8", "::1/128"],
+  "frameAncestors": ["'self'"],
+  "tls": {
+    "cert": "",
+    "key": "",
+    "redirectPort": 0,
+    "acmeWebroot": "/var/lib/hoodlum-fighter/acme",
+    "hsts": false,
+    "minVersion": "1.2"
+  },
+  "sandbox": {
+    "enabled": true,
+    "user": "hoodlum-fighter",
+    "group": "hoodlum-fighter",
+    "strict": false,
+    "noNewPrivs": true,
+    "landlock": true,
+    "seccomp": true,
+    "dropCapabilities": true,
+    "extraReadPaths": []
+  },
+  "game": {
+    "title": "Hoodlum Fighter",
+    "defaultDifficulty": "normal",
+    "scoresPerTable": 10,
+    "maxNameLength": 14,
+    "allowLevelSelect": false,
+    "continues": -1,
+    "roundsToWin": 2,
+    "roundTime": 99,
+    "touchControls": "auto",
+    "theme": "neon",
+    "music": true,
+    "announcer": true,
+    "runTokenTTL": "168h",
+    "maxScorePerSecond": 8000
+  },
+  "limits": {
+    "requestsPerMinute": 600,
+    "scoresPerMinute": 6,
+    "maxBodyBytes": 16384,
+    "maxHeaderBytes": 16384,
+    "readTimeout": "15s",
+    "writeTimeout": "30s",
+    "idleTimeout": "2m"
+  }
+}

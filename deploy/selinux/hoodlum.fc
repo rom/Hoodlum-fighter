@@ -1,0 +1,12 @@
+/usr/local/bin/hoodlum-fighter			--	gen_context(system_u:object_r:hoodlum_exec_t,s0)
+
+/etc/hoodlum-fighter(/.*)?				gen_context(system_u:object_r:hoodlum_etc_t,s0)
+/etc/hoodlum-fighter/tls(/.*)?				gen_context(system_u:object_r:hoodlum_cert_t,s0)
+
+/var/lib/hoodlum-fighter(/.*)?				gen_context(system_u:object_r:hoodlum_var_lib_t,s0)
+/var/lib/hoodlum-fighter/acme(/.*)?			gen_context(system_u:object_r:hoodlum_acme_t,s0)
+
+/etc/systemd/system/hoodlum-fighter\.service	--	gen_context(system_u:object_r:hoodlum_unit_file_t,s0)
+/etc/systemd/system/hoodlum-fighter-certs-reload\..*	--	gen_context(system_u:object_r:hoodlum_unit_file_t,s0)
+/usr/lib/systemd/system/hoodlum-fighter\.service	--	gen_context(system_u:object_r:hoodlum_unit_file_t,s0)
+/usr/lib/systemd/system/hoodlum-fighter-certs-reload\..*	--	gen_context(system_u:object_r:hoodlum_unit_file_t,s0)
