@@ -1,0 +1,92 @@
+# AppArmor profile for Hoodlum Fighter (hoodlum-fighter), the street-fighting game server
+# (Debian, Ubuntu, SUSE).
+#
+# Install:  sudo install -m 0644 deploy/apparmor/usr.local.bin.hoodlum-fighter /etc/apparmor.d/
+#           sudo apparmor_parser -r /etc/apparmor.d/usr.local.bin.hoodlum-fighter
+#           sudo systemctl restart hoodlum-fighter
+# Verify:   sudo aa-status | grep hoodlum-fighter
+#           cat /proc/$(systemctl show -p MainPID --value hoodlum-fighter)/attr/current
+# Debug:    journalctl -k | grep 'apparmor="DENIED"'   (or flags=(complain))
+#
+# Everything not listed is denied. The game reads its configuration and TLS
+# files, writes its state, listens on TCP and does nothing else: it never
+# executes a program and never connects out.
+abi <abi/3.0>,
+include <tunables/global>
+
+profile hoodlum-fighter /usr/local/bin/hoodlum-fighter flags=(enforce) {
+  include <abstractions/base>
+
+  # Only needed when hoodlum-fighter is started as root outside systemd: bind 80/443,
+  # switch to user hoodlum-fighter, drop the bounding set. The shipped systemd unit
+  # starts it without any capability, so these are never used there.
+  # (No sys_resource: the game only lowers its rlimits.)
+  capability net_bind_service,
+  capability setuid,
+  capability setgid,
+  capability setpcap,
+
+  # TCP server sockets only. (Outbound connections are refused by Landlock
+  # inside the process; ABI 3.0 cannot tell bind from connect.)
+  network inet stream,
+  network inet6 stream,
+  network unix dgram,
+
+  # the binary itself (no execution of anything, see deny rules below)
+  /usr/local/bin/hoodlum-fighter mr,
+
+  # configuration and TLS (read only)
+  /etc/hoodlum-fighter/ r,
+  /etc/hoodlum-fighter/** r,
+  # when tls.cert/key point at certbot's files directly
+  /etc/letsencrypt/live/*/ r,
+  /etc/letsencrypt/live/*/{fullchain,privkey,cert,chain}.pem r,
+  /etc/letsencrypt/archive/*/*.pem r,
+
+  # state: scores.json, secret.key (+ temp files for atomic replace)
+  owner /var/lib/hoodlum-fighter/ rw,
+  owner /var/lib/hoodlum-fighter/** rwk,
+  # ACME webroot: written by certbot (root), only read by the game
+  /var/lib/hoodlum-fighter/acme/ r,
+  /var/lib/hoodlum-fighter/acme/** r,
+  deny /var/lib/hoodlum-fighter/acme/** w,
+
+  # user/group lookup for sandbox.user (root start only), time zones
+  /etc/passwd r,
+  /etc/group r,
+  /etc/nsswitch.conf r,
+  /etc/localtime r,
+  /usr/share/zoneinfo/** r,
+  /etc/mime.types r,
+
+  # Go runtime
+  /proc/sys/net/core/somaxconn r,
+  /sys/kernel/mm/transparent_hugepage/hpage_pmd_size r,
+  /sys/devices/system/cpu/online r,
+  owner @{PROC}/@{pid}/stat r,
+  owner @{PROC}/@{pid}/status r,
+  owner @{PROC}/@{pid}/cgroup r,
+  owner @{PROC}/@{pid}/mountinfo r,
+  owner @{PROC}/@{pid}/attr/current r,
+  /sys/fs/cgroup/** r,
+  /dev/null rw,
+
+  # explicit denials (also silence the audit log for them)
+  deny /** x,
+  deny ptrace,
+  deny mount,
+  deny umount,
+  deny pivot_root,
+  deny capability sys_admin,
+  deny capability sys_ptrace,
+  deny @{PROC}/sys/kernel/** w,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/kcore rwklx,
+  deny /etc/shadow r,
+  deny /etc/gshadow r,
+  deny @{HOME}/** rwklx,
+  deny /root/** rwklx,
+
+  # site-specific additions
+  include if exists <local/usr.local.bin.hoodlum-fighter>
+}

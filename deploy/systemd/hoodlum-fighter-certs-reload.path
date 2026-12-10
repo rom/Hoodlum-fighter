@@ -1,0 +1,20 @@
+# Reloads hoodlum-fighter when its TLS certificate changes, e.g. after a Let's Encrypt
+# renewal (scripts/letsencrypt.sh installs a deploy hook that copies the new
+# files to /etc/hoodlum-fighter/tls) or after scripts/gen-selfsigned.sh.
+#
+# The key is replaced before the certificate, so when this fires both files
+# are new. Enable with:
+#   sudo systemctl enable --now hoodlum-fighter-certs-reload.path
+[Unit]
+Description=Watch the hoodlum-fighter TLS certificate for changes
+Documentation=file:///usr/local/share/doc/hoodlum-fighter/SECURITY.md
+
+[Path]
+PathChanged=/etc/hoodlum-fighter/tls/fullchain.pem
+Unit=hoodlum-fighter-certs-reload.service
+# Coalesce bursts (key + certificate written within a second).
+TriggerLimitIntervalSec=10s
+TriggerLimitBurst=5
+
+[Install]
+WantedBy=multi-user.target

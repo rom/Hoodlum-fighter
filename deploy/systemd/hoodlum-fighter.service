@@ -1,0 +1,170 @@
+# systemd unit for Hoodlum Fighter (hoodlum-fighter), the street-fighting arcade game server.
+#
+# Install:  sudo scripts/install.sh            (does all of the below for you)
+#   or by hand:
+#           sudo install -m 0644 deploy/systemd/hoodlum-fighter.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now hoodlum-fighter
+# Exposure: systemd-analyze security hoodlum-fighter.service     (target: <= 1.5 "OK")
+# Details:  docs/SECURITY.md, section "systemd"
+#
+# This unit is the *outer* box. Inside it the binary confines itself again
+# (no_new_privs, Landlock, capability drop, seccomp) once its listeners are
+# open. The two layers are independent: a mistake in one is caught by the other.
+#
+# Local changes belong in a drop-in, not in this file:
+#   sudo systemctl edit hoodlum-fighter.service
+# scripts/install.sh writes /etc/systemd/system/hoodlum-fighter.service.d/10-port.conf
+# when you choose a port other than 8095 or a port below 1024.
+
+[Unit]
+Description=Hoodlum Fighter street-fighting arcade game server
+Documentation=https://github.com/rom/hoodlum-fighter
+Documentation=file:///usr/local/share/doc/hoodlum-fighter/SECURITY.md
+After=network-online.target
+Wants=network-online.target
+# Give up after 5 crashes within 2 minutes instead of looping forever.
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Refuse to (re)start with a broken configuration or unreadable TLS files.
+# Runs with exactly the same sandbox as the service itself.
+ExecStartPre=/usr/local/bin/hoodlum-fighter -config /etc/hoodlum-fighter/config.json -check-config
+ExecStart=/usr/local/bin/hoodlum-fighter -config /etc/hoodlum-fighter/config.json
+# SIGHUP re-reads the TLS certificate and key without dropping connections.
+# The "+" runs kill outside the sandbox below: NoExecPaths=/ would otherwise
+# forbid executing /bin/kill (and its shared libraries) inside the unit.
+ExecReload=+/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=15s
+# The game is a single process; everything left in the cgroup is killed.
+KillMode=control-group
+
+# --- identity ---------------------------------------------------------------
+# Fixed system user (created by scripts/install.sh) instead of DynamicUser=,
+# so the TLS private key can be group readable (root:hoodlum-fighter 0640) and
+# certificate renewals can be hot-reloaded with SIGHUP.
+User=hoodlum-fighter
+Group=hoodlum-fighter
+# /var/lib/hoodlum-fighter: scores.json, secret.key, acme/ (HTTP-01 challenge webroot)
+StateDirectory=hoodlum-fighter
+StateDirectoryMode=0700
+# /etc/hoodlum-fighter: config.json and tls/. Created root:hoodlum-fighter 0750 by install.sh;
+# systemd never chowns a ConfigurationDirectory, it only keeps the mode.
+ConfigurationDirectory=hoodlum-fighter
+ConfigurationDirectoryMode=0750
+UMask=0077
+
+# --- capabilities -----------------------------------------------------------
+# None at all by default: port 8095 needs no privilege.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+SecureBits=noroot-locked
+#
+# To listen on 80 and/or 443 directly (port 443 for HTTPS, tls.redirectPort 80
+# for the HTTP->HTTPS redirect and ACME challenges), put this in a drop-in
+# (systemctl edit hoodlum-fighter.service):
+#
+#   [Service]
+#   CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+#   AmbientCapabilities=CAP_NET_BIND_SERVICE
+#   PrivateUsers=no
+#
+# The binary drops the capability (effective, permitted, ambient) right
+# after binding; CapBnd keeps showing it (removing it from the bounding set
+# would need CAP_SETPCAP), which is harmless under NoNewPrivileges. PrivateUsers=no is required because a capability inside a
+# private user namespace does not count for ports of the host network
+# namespace. Alternatives: a reverse proxy, or a firewall redirect
+# 443 -> 8095 (see docs/SECURITY.md, "Binding to ports 80 and 443").
+
+# --- file system ------------------------------------------------------------
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+# StateDirectory= already makes /var/lib/hoodlum-fighter writable; listed for clarity.
+ReadWritePaths=/var/lib/hoodlum-fighter
+ReadOnlyPaths=/etc/hoodlum-fighter
+InaccessiblePaths=-/root -/boot -/media -/mnt -/srv -/opt -/var/log -/var/spool -/var/cache
+# Nothing may be executed or mapped executable except the game binary:
+# no shell, no interpreter, no curl, even after a successful exploit.
+NoExecPaths=/
+ExecPaths=/usr/local/bin/hoodlum-fighter
+
+# --- kernel and process -----------------------------------------------------
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+# Go never needs writable+executable memory (static binary, no JIT).
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+KeyringMode=private
+PrivateIPC=yes
+# Run in a user namespace where only hoodlum-fighter and root (unmapped -> nobody)
+# exist. See the capability section if you need ports below 1024.
+PrivateUsers=yes
+
+# --- namespaces and network -------------------------------------------------
+RestrictNamespaces=yes
+# TCP over IPv4/IPv6 only (AF_UNIX for the journal); no netlink, no packet
+# sockets, no Bluetooth/VSOCK/... sockets.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Only these ports may ever be bound, whatever the configuration says:
+#   8095  default game port (HTTP or HTTPS)
+#   443   HTTPS when listening on the standard port
+#   80    tls.redirectPort: HTTP->HTTPS redirect + ACME HTTP-01 challenges
+# Another port: add "SocketBindAllow=tcp:PORT" in a drop-in (these lists are
+# additive; "SocketBindAllow=" with an empty value resets them).
+# scripts/install.sh -p PORT does this for you.
+SocketBindDeny=any
+SocketBindAllow=tcp:8095
+SocketBindAllow=tcp:80
+SocketBindAllow=tcp:443
+# IPAddressDeny= is intentionally NOT set. hoodlum-fighter is a public server: inbound
+# connections must be accepted from any address, and an IP filter applies to
+# both directions, so "IPAddressDeny=any" would cut off the players. Outbound
+# connections are already impossible from inside the process (Landlock
+# denies TCP connect, the SELinux/AppArmor policies grant no connect).
+# To restrict *who* may play (e.g. a LAN party), use a drop-in such as:
+#   IPAddressDeny=any
+#   IPAddressAllow=localhost 192.168.0.0/16 fd00::/8
+
+# --- system calls -----------------------------------------------------------
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @debug @cpu-emulation @obsolete @raw-io @reboot @swap @module @clock @keyring
+# Re-allow exactly what the built-in sandbox needs to confine itself further
+# (rlimits, PR_SET_NO_NEW_PRIVS, dropping capabilities, seccomp with TSYNC,
+# Landlock). @privileged also removes setuid/setgid: under systemd the
+# process already runs as hoodlum-fighter and has nothing to switch.
+SystemCallFilter=setrlimit prlimit64 prctl capset seccomp landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallErrorNumber=EPERM
+
+# --- resources --------------------------------------------------------------
+LimitNOFILE=8192
+LimitNPROC=512
+LimitCORE=0
+TasksMax=256
+MemoryMax=256M
+MemoryHigh=192M
+MemorySwapMax=0
+CPUQuota=200%
+# Keep a flooded game server from starving sshd and friends.
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+
+[Install]
+WantedBy=multi-user.target

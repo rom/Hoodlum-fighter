@@ -1,0 +1,145 @@
+# SELinux policy module for Hoodlum Fighter (hoodlum), the street-fighting game server.
+#
+# Build:    deploy/selinux/build.sh            (needs selinux-policy-devel)
+# Install:  sudo deploy/selinux/build.sh --install [PORT ...]
+# Verify:   ps -eZ | grep hoodlum_t
+#
+# The domain hoodlum_t may:
+#   * bind TCP ports labelled hoodlum_port_t (8095 by default, added with
+#     semanage by build.sh) and http_port_t (80, 443, ...);
+#   * read its configuration (hoodlum_etc_t) and TLS files (hoodlum_cert_t);
+#   * manage its state (hoodlum_var_lib_t) and read the ACME webroot
+#     (hoodlum_acme_t, written by certbot, read-only for the game);
+#   * drop privileges when started as root (setuid/setgid/setpcap).
+# It may NOT connect anywhere (no name_connect at all), execute any other
+# file, ptrace, load modules or read anything else on the system.
+policy_module(hoodlum, 1.0.0)
+
+########################################
+# Declarations
+########################################
+
+type hoodlum_t;
+type hoodlum_exec_t;
+init_daemon_domain(hoodlum_t, hoodlum_exec_t)
+
+# /etc/hoodlum-fighter: config.json (read only)
+type hoodlum_etc_t;
+files_config_file(hoodlum_etc_t)
+
+# /etc/hoodlum-fighter/tls: certificate chain and private key (read only). A private
+# type so that no other confined service can read the key.
+type hoodlum_cert_t;
+files_type(hoodlum_cert_t)
+
+# /var/lib/hoodlum-fighter: scores.json, secret.key
+type hoodlum_var_lib_t;
+files_type(hoodlum_var_lib_t)
+
+# /var/lib/hoodlum-fighter/acme: HTTP-01 challenge files written by certbot (as root)
+# and served by the redirect listener. Read only for hoodlum_t.
+type hoodlum_acme_t;
+files_type(hoodlum_acme_t)
+
+# The game port(s). build.sh labels them:
+#   semanage port -a -t hoodlum_port_t -p tcp 8095
+type hoodlum_port_t;
+corenet_port(hoodlum_port_t)
+
+# the unit files
+type hoodlum_unit_file_t;
+systemd_unit_file(hoodlum_unit_file_t)
+
+########################################
+# Entering the domain
+########################################
+
+# The unit runs with NoNewPrivileges=yes; systemd sets no_new_privs before
+# exec, so the init_t -> hoodlum_t transition must be allowed explicitly
+# (recent policies do this in init_daemon_domain already; harmless twice).
+gen_require(`
+	type init_t;
+')
+allow init_t hoodlum_t:process2 { nnp_transition nosuid_transition };
+
+########################################
+# Process
+########################################
+
+# setrlimit: own rlimits. setcap/getcap: capability drop. No execmem,
+# no execstack, no ptrace, no setexec/setfscreate.
+allow hoodlum_t self:process { signal_perms setrlimit setcap getcap getsched };
+
+# Only used when the binary is started as root outside systemd:
+#   setuid/setgid  switch to user hoodlum (sandbox.user/group)
+#   setpcap        drop the bounding set (PR_CAPBSET_DROP)
+#   net_bind_service  bind 80/443 before dropping it
+# Under the shipped systemd unit the process has no capabilities at all.
+allow hoodlum_t self:capability { net_bind_service setpcap setuid setgid };
+# Go probes these on start-up; never grant them.
+dontaudit hoodlum_t self:capability { dac_override dac_read_search sys_admin sys_resource };
+
+########################################
+# Network: listen only, never connect
+########################################
+
+allow hoodlum_t self:tcp_socket create_stream_socket_perms;
+allow hoodlum_t self:unix_dgram_socket create_socket_perms;
+corenet_tcp_bind_generic_node(hoodlum_t)
+allow hoodlum_t hoodlum_port_t:tcp_socket name_bind;
+# 80 (tls.redirectPort) and 443
+corenet_tcp_bind_http_port(hoodlum_t)
+corenet_sendrecv_all_client_packets(hoodlum_t)
+# Deliberately absent: any name_connect permission. A compromised game server
+# cannot reach other hosts or local services (databases, metadata endpoints).
+
+########################################
+# Files
+########################################
+
+# own binary (re-reading /proc/self/exe is enough; no execute_no_trans)
+allow hoodlum_t hoodlum_exec_t:file { getattr map read open };
+
+read_files_pattern(hoodlum_t, hoodlum_etc_t, hoodlum_etc_t)
+list_dirs_pattern(hoodlum_t, hoodlum_etc_t, hoodlum_etc_t)
+
+read_files_pattern(hoodlum_t, hoodlum_cert_t, hoodlum_cert_t)
+read_lnk_files_pattern(hoodlum_t, hoodlum_cert_t, hoodlum_cert_t)
+list_dirs_pattern(hoodlum_t, hoodlum_cert_t, hoodlum_cert_t)
+
+manage_files_pattern(hoodlum_t, hoodlum_var_lib_t, hoodlum_var_lib_t)
+manage_dirs_pattern(hoodlum_t, hoodlum_var_lib_t, hoodlum_var_lib_t)
+files_var_lib_filetrans(hoodlum_t, hoodlum_var_lib_t, { dir file })
+files_search_var_lib(hoodlum_t)
+
+read_files_pattern(hoodlum_t, hoodlum_acme_t, hoodlum_acme_t)
+list_dirs_pattern(hoodlum_t, hoodlum_acme_t, hoodlum_acme_t)
+
+# basic runtime needs of a static Go binary
+kernel_read_system_state(hoodlum_t)
+kernel_read_kernel_sysctls(hoodlum_t)
+kernel_read_net_sysctls(hoodlum_t)
+dev_read_sysfs(hoodlum_t)
+dev_read_urand(hoodlum_t)
+dev_read_rand(hoodlum_t)
+dev_rw_null(hoodlum_t)
+files_read_etc_files(hoodlum_t)
+files_search_etc(hoodlum_t)
+miscfiles_read_localization(hoodlum_t)
+fs_getattr_all_fs(hoodlum_t)
+logging_send_syslog_msg(hoodlum_t)
+# user/group lookup for sandbox.user when started as root
+auth_read_passwd(hoodlum_t)
+
+# When tls.cert/tls.key point straight at /etc/letsencrypt/live (instead of
+# the copies in /etc/hoodlum-fighter/tls made by the deploy hook).
+optional_policy(`
+	miscfiles_read_generic_certs(hoodlum_t)
+')
+
+########################################
+# Guarantees
+########################################
+
+neverallow hoodlum_t { hoodlum_etc_t hoodlum_cert_t hoodlum_acme_t }:file { write append create unlink };
+neverallow hoodlum_t hoodlum_exec_t:file { write append execute_no_trans };

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0716">
+<meta name="description" content="Hoodlum Fighter: a 2D street-fighting arcade game with special moves, combos, 20 fighters and 40 levels.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Hoodlum Fighter</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="Hoodlum Fighter game screen"></canvas>
+
+  <div id="touch" hidden>
+    <div id="stick" class="stick"><div class="stick-base"></div><div class="stick-knob"></div></div>
+    <div id="pad-buttons">
+      <button class="tb" data-btn="LP" aria-label="Light punch">LP</button>
+      <button class="tb" data-btn="HP" aria-label="Heavy punch">HP</button>
+      <button class="tb" data-btn="LK" aria-label="Light kick">LK</button>
+      <button class="tb" data-btn="HK" aria-label="Heavy kick">HK</button>
+      <button class="tb sp" data-btn="SP" aria-label="Special">SP</button>
+    </div>
+    <button id="touch-pause" class="tb small" data-btn="START" aria-label="Pause">❚❚</button>
+  </div>
+
+  <div id="screens"></div>
+  <div id="rotate-hint" hidden>Turn your device sideways for the best view</div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

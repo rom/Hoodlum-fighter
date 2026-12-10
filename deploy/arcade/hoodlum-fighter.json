@@ -1,0 +1,50 @@
+{
+  "id": "hoodlum-fighter",
+  "title": "Hoodlum Fighter",
+  "tagline": "Forty streets. One champion.",
+  "description": "A 2D street-fighting game in the classic arcade style: quarter circles and dragon punches, chains, juggles, supers and dizzies. Twenty fighters, forty levels with a boss every ten and the Overlord at level 40. Every win makes your fighter stronger.",
+  "genre": "Fighting",
+  "color": "#ff3fa4",
+  "cover": "hoodlum-fighter.jpg",
+  "players": "1-2",
+  "tags": ["fighting", "40 levels", "20 fighters", "6 difficulties", "2 players"],
+  "command": "hoodlum-fighter",
+  "args": ["-listen", "{address}", "-port", "{port}", "-data-dir", "{data}", "-trust-proxy-headers=true"],
+  "healthPath": "/healthz",
+  "idleStop": "30m",
+  "highScores": {
+    "paths": ["/api/scores?difficulty=all"],
+    "list": "entries",
+    "name": "name",
+    "score": "score",
+    "date": "date",
+    "detail": "difficulty",
+    "submitPath": "/api/scores"
+  },
+  "controls": [
+    { "keys": "← → ↑ ↓ / W A S D", "action": "Walk, jump, crouch; hold back to block" },
+    { "keys": "Z X / U I", "action": "Light / heavy punch" },
+    { "keys": "C V / J K", "action": "Light / heavy kick" },
+    { "keys": "B / L", "action": "Special assist (SP + direction)" },
+    { "keys": "↓↘→ + punch", "action": "Special moves (see the in-game move list)" },
+    { "keys": "Enter / Esc", "action": "Pause" }
+  ],
+  "keys": {
+    "up": "ArrowUp",
+    "down": "ArrowDown",
+    "left": "ArrowLeft",
+    "right": "ArrowRight",
+    "a": "KeyC",
+    "b": "KeyV",
+    "x": "KeyZ",
+    "y": "KeyX",
+    "start": "Enter",
+    "select": "Escape"
+  },
+  "nativeGamepad": true,
+  "source": {
+    "repo": "https://github.com/rom/hoodlum-fighter",
+    "build": "make build",
+    "install": ["bin/hoodlum-fighter:hoodlum-fighter"]
+  }
+}

@@ -1,0 +1,27 @@
+# Keep the build context small and free of secrets and local state.
+.git
+.github
+.gitignore
+.dockerignore
+Dockerfile
+bin/
+dist/
+data/
+tls/
+*.pem
+*.key
+*.crt
+*.csr
+*.p12
+.env
+*.log
+*.test
+*.out
+coverage*
+node_modules/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+deploy/
+scripts/
