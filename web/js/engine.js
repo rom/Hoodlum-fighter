@@ -190,6 +190,7 @@ export class Fight {
     this.attacks(b, a);
     this.updateProjectiles();
     for (const f of this.f) {
+      f.x = clamp(f.x, 45, WORLD_W - 45);
       if (f.flash > 0) f.flash--;
       if (f.inv > 0) f.inv--;
       stepChains(f);
@@ -291,9 +292,12 @@ export class Fight {
         if (!canAct) { if (f.state !== 'stand' && this.phase !== 'ko') f.setState('stand'); f.vx = 0; return; }
         if (f.grounded) f.facing = o.x >= f.x ? 1 : -1;
         if (this.tryCommand(f, o, 4)) return;
-        // dash: double tap
+        // dash: double tap with only neutral in between (so that motions
+        // such as 236236 do not dash)
+        if (d === 5) { if (f.lastTap.clean === false) f.lastTap.clean = true; }
+        else if (d !== f.lastTap.dir) f.lastTap.clean = null;
         if (d !== f.prevDir && (d === 6 || d === 4)) {
-          if (f.lastTap.dir === d && this.frame - f.lastTap.t < 14 && f.stamina >= 8) {
+          if (f.lastTap.dir === d && f.lastTap.clean && this.frame - f.lastTap.t < 14 && f.stamina >= 8) {
             f.stamina -= 8;
             f.setState(d === 6 ? 'dashF' : 'dashB');
             f.vx = (d === 6 ? 8.5 : -7.5) * f.facing;
@@ -303,7 +307,7 @@ export class Fight {
             f.prevDir = d; f.lastTap.t = -99;
             return;
           }
-          f.lastTap = { dir: d, t: this.frame };
+          f.lastTap = { dir: d, t: this.frame, clean: false };
         }
         f.prevDir = d;
         if (d >= 7) { f.setState('jumpSquat'); f.jumpDir = d === 9 ? 1 : d === 7 ? -1 : 0; f.vx = 0; return; }
@@ -335,6 +339,15 @@ export class Fight {
         }
         return;
       case 'air':
+        // a 360 that ends in up may jump before the button arrives: the
+        // first frames of the jump still accept the command throw
+        if (canAct && f.t <= 5 && f.y < 50) {
+          for (const s of f.specials) {
+            if (s.motion !== '360') continue;
+            const pr = this.matchSpecial(f, s, 4);
+            if (pr) { f.y = 0; f.vy = 0; f.vx = 0; this.startSpecial(f, o, s, pr); return; }
+          }
+        }
         if (canAct && !f.airAttackUsed) {
           // air specials, then air normals
           for (const s of f.specials) {
@@ -486,6 +499,15 @@ export class Fight {
       if (f.grounded) { f.move = null; f.setState('land'); return; }
       if (f.t >= total) { f.move = null; f.setState('air', true); }
       return;
+    }
+    // mash specials (e.g. a lariat on the third punch) cancel the normals
+    // the first presses produced, hit or whiff
+    if (canAct && f.t < total) {
+      for (const s of f.specials) {
+        if (s.motion !== 'mash') continue;
+        const pr = this.matchSpecial(f, s, 3);
+        if (pr) { this.startSpecial(f, o, s, pr); return; }
+      }
     }
     // cancels: after the attack connected (hit or block)
     if (m.connected && canAct && f.t >= n.st && f.t < n.st + n.ac + Math.min(10, n.rc)) {
@@ -1123,6 +1145,7 @@ export class Fight {
     const scale = h.isThrow ? 1 : clamp(1 - 0.12 * (o.comboTaken - 2), 0.3, 1);
     let dmg = h.dmg * att.power * o.taken * (o.comboTaken >= 2 ? scale : 1) * (counter ? 1.25 : 1);
     if (o.phase2) dmg *= 0.85;
+    if (att.phase2) dmg *= 1.15;
     dmg = Math.max(1, Math.round(dmg));
     // armour absorbs a hit (bosses' charges)
     if (o.armor > 0 && !h.isThrow && !h.isSuper && o.state === 'special') {
@@ -1137,6 +1160,15 @@ export class Fight {
     }
     if (this.training) dmg = Math.min(dmg, o.hp - 1);
     o.hp = Math.max(0, o.hp - dmg);
+    // the megaboss's second phase: below 40 % health he powers up once a round
+    if (o.def.mega && !o.phase2 && o.hp > 0 && o.hp < o.maxHp * 0.4 && !this.training) {
+      o.phase2 = true;
+      o.meter = 200;
+      this.emit({ t: 'announce', text: 'OVERLORD UNLEASHED', big: true });
+      this.emit({ t: 'sfx', name: 'rage', pan: 0, intensity: 1 });
+      this.emit({ t: 'shake', amt: 10 });
+      this.emit({ t: 'excite', v: 1 });
+    }
     att.stats.damageDealt += dmg;
     att.stats.hits++;
     o.stats.perfect = false;

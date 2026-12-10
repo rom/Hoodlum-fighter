@@ -17,7 +17,7 @@
 # GET /healthz from outside instead (orchestrator HTTP probe, e.g. a
 # Kubernetes httpGet livenessProbe on port 8095, path /healthz).
 
-# go.mod requires Go 1.26; keep this in step with it.
+# go.mod requires Go 1.24; keep this in step with it.
 ARG GO_VERSION=1.24
 
 FROM golang:${GO_VERSION} AS build

@@ -64,7 +64,7 @@ long as it claims.
  process   user switch · no_new_privs · Landlock (fs + TCP) · capability drop · seccomp (TSYNC)
  service   systemd: ProtectSystem=strict, NoExecPaths=/, PrivateUsers, SocketBindAllow,
            SystemCallFilter, MemoryDenyWriteExecute, resource limits …  (exposure ≈ 1.3)
- MAC       SELinux domain hoodlum-fighter_t (no name_connect)  ·  or AppArmor profile "hoodlum-fighter"
+ MAC       SELinux domain hoodlum_t (no name_connect)  ·  or AppArmor profile "hoodlum-fighter"
 ```
 
 ## 3. HTTP and browser
@@ -141,14 +141,17 @@ that very game:
    never leaves the server, so a client cannot mint tokens.
 2. **Submit.** The client sends the token with name and score. The server
    verifies the MAC in constant time and the token's age (tokens expire
-   after 12 hours).
+   after `game.runTokenTTL`, 7 days by default, because an arcade run is
+   saved in the browser and can be continued later).
 3. **Single use.** The nonce is recorded; a replayed token is refused, so
    one real game cannot be submitted many times.
 4. **Plausibility.** The score is compared to the elapsed time since the
    token was issued, measured by the server clock, not the client's. A
    score above `game.maxScorePerSecond` times the play time is rejected.
-   The difficulty comes from the token, not from the client. Limits on
-   submissions per IP apply on top.
+   The difficulty comes from the token, not from the client. The level
+   must lie between the token's start level and 40, the fighter must be a
+   member of the roster, the combo count must be sane, and a "cleared"
+   run must claim level 40. Limits on submissions per IP apply on top.
 
 Rotating the key (delete `secret.key`, restart) invalidates all running
 games and nothing else. Back up `scores.json`, not `secret.key`.
@@ -288,17 +291,17 @@ systemctl enable --now hoodlum-fighter-certs-reload.path
 
 ## 7. SELinux
 
-`deploy/selinux/` contains a policy module (`hoodlum-fighter.te`, `hoodlum-fighter.fc`,
-`hoodlum-fighter.if`) with its own confined domain:
+`deploy/selinux/` contains a policy module (`hoodlum.te`, `hoodlum.fc`,
+`hoodlum.if`) with its own confined domain:
 
-| Type | Label of | Access of `hoodlum-fighter_t` |
+| Type | Label of | Access of `hoodlum_t` |
 |------|----------|---------------------|
-| `hoodlum-fighter_exec_t` | `/usr/local/bin/hoodlum-fighter` | entrypoint (systemd transitions `init_t` → `hoodlum-fighter_t`) |
-| `hoodlum-fighter_etc_t` | `/etc/hoodlum-fighter` | read |
-| `hoodlum-fighter_cert_t` | `/etc/hoodlum-fighter/tls` | read. This is a private type, so other confined services cannot read the key. |
-| `hoodlum-fighter_var_lib_t` | `/var/lib/hoodlum-fighter` | read and write |
-| `hoodlum-fighter_acme_t` | `/var/lib/hoodlum-fighter/acme` | read only (certbot writes it) |
-| `hoodlum-fighter_port_t` | TCP 8095 (`semanage port`) | `name_bind` |
+| `hoodlum_exec_t` | `/usr/local/bin/hoodlum-fighter` | entrypoint (systemd transitions `init_t` → `hoodlum_t`) |
+| `hoodlum_etc_t` | `/etc/hoodlum-fighter` | read |
+| `hoodlum_cert_t` | `/etc/hoodlum-fighter/tls` | read. This is a private type, so other confined services cannot read the key. |
+| `hoodlum_var_lib_t` | `/var/lib/hoodlum-fighter` | read and write |
+| `hoodlum_acme_t` | `/var/lib/hoodlum-fighter/acme` | read only (certbot writes it) |
+| `hoodlum_port_t` | TCP 8095 (`semanage port`) | `name_bind` |
 | `http_port_t` | 80, 443, … | `name_bind` |
 
 There is **no `name_connect` rule at all**, so the domain cannot open
@@ -323,8 +326,8 @@ Verify:
 
 ```bash
 semodule -l | grep -w hoodlum-fighter
-semanage port -l | grep hoodlum-fighter_port_t
-ps -eZ | grep hoodlum-fighter              # system_u:system_r:hoodlum-fighter_t:s0 ... hoodlum-fighter
+semanage port -l | grep hoodlum_port_t
+ps -eZ | grep hoodlum-fighter              # system_u:system_r:hoodlum_t:s0 ... hoodlum-fighter
 ls -Z /etc/hoodlum-fighter/tls /var/lib/hoodlum-fighter
 ausearch -m AVC -c hoodlum-fighter -ts recent   # should be empty
 ```
@@ -555,7 +558,7 @@ pid=$(systemctl show -p MainPID --value hoodlum-fighter)
 - [ ] `ss -ltnp | grep hoodlum-fighter` lists only the configured ports.
 - [ ] `ss -tnp state established | grep hoodlum-fighter` shows no connection where
       hoodlum-fighter is the client (outbound).
-- [ ] SELinux: `ps -eZ | grep hoodlum-fighter` → `hoodlum-fighter_t`, and
+- [ ] SELinux: `ps -eZ | grep hoodlum-fighter` → `hoodlum_t`, and
       `ausearch -m AVC -c hoodlum-fighter -ts today` is empty. AppArmor:
       `cat /proc/$pid/attr/current` → `hoodlum-fighter (enforce)`.
 - [ ] `curl -sI https://HOST/` shows `Content-Security-Policy`,

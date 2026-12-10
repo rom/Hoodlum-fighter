@@ -3350,9 +3350,9 @@ export class StageRenderer {
     const list = [];
     const slots = [140 + rng() * 120, 1740 + rng() * 120, 600 + rng() * 200, 1250 + rng() * 200];
     for (let i = 0; i < slots.length; i++) {
-      let type = types[Math.floor(rng() * types.length)];
-      const tall = ['pole', 'pillar', 'pillarGold', 'pipe', 'antenna', 'chain', 'plant', 'fence', 'rope', 'railing'].includes(type);
-      if (i >= 2 && tall) type = pick(rng, ['bin', 'crate', 'bags', 'cone', 'tire', 'barrel', 'scrap', 'stanchion', 'vent'].filter((t) => types.includes(t)).concat(['bags']));
+      const TALL = ['pole', 'pillar', 'pillarGold', 'pipe', 'antenna', 'chain', 'plant', 'fence', 'rope', 'railing'];
+      const tallT = types.filter((t) => TALL.includes(t)), lowT = types.filter((t) => !TALL.includes(t));
+      const type = (i < 2 && tallT.length && (rng() < 0.7 || !lowT.length)) ? pick(rng, tallT) : pick(rng, lowT.length ? lowT : ['bags']);
       if (i >= 2 && rng() < 0.4) continue;
       const pr = clamp(scale * 0.3, 0.12, 0.6);
       // measure by painting into a scratch canvas sized generously
@@ -3362,7 +3362,12 @@ export class StageRenderer {
       const flip = rng() < 0.5 ? -1 : 1;
       c.scale(flip, 1);
       const size = paintProp(c, type, this, rng);
-      list.push({ canvas: cv, W, H, wx: slots[i], type, size, low: i >= 2, sink: 20 + rng() * 60 });
+      // trim to the prop's bounds so the per-frame blit only touches what is drawn
+      const tw = Math.min(W, size.w + 60), th = Math.min(H, size.h + 30);
+      const tcv = makeCanvas(tw * pr, th * pr);
+      tcv.getContext('2d').drawImage(cv, (W - tw) / 2 * pr, (H - th) * pr, tw * pr, th * pr, 0, 0, tw * pr, th * pr);
+      freeCanvas(cv);
+      list.push({ canvas: tcv, W: tw, H: th, wx: slots[i], type, size, edge: i === 0 ? -1 : i === 1 ? 1 : 0, sxEdge: 10 + rng() * 50, sink: (i >= 2 ? 20 + rng() * 60 : 10 + rng() * 20), alpha: i >= 2 ? 1 : 0.92 });
     }
     this._props = list;
   }
@@ -3474,12 +3479,18 @@ export class StageRenderer {
     const dy = -(view.camY || 0) * PROP_PAR;
     const cx = view.w / 2;
     for (const p of this._props) {
-      const sx = cx + (p.wx - view.camX) * PROP_PAR;
+      // edge props sit at the screen border when the camera reaches that end of the arena
+      let wx = p.wx;
+      if (p.edge < 0) wx = cx + (p.sxEdge - cx) / PROP_PAR;
+      else if (p.edge > 0) wx = (WORLD_W - cx) + (view.w - p.sxEdge - cx) / PROP_PAR;
+      const sx = cx + (wx - view.camX) * PROP_PAR;
       const half = p.W / 2;
       if (sx + half < 0 || sx - half > view.w) continue;
       const base = VIEW_H + p.sink + dy;
+      ctx.globalAlpha = p.alpha;
       ctx.drawImage(p.canvas, sx - half, base - p.H, p.W, p.H);
     }
+    ctx.globalAlpha = 1;
   }
 
   _drawWeather(ctx, view, t) {
@@ -3584,7 +3595,7 @@ export function drawStagePreview(ctx, stage, w, h, t = 0) {
   if (!r) {
     r = new StageRenderer(stage);
     _previewCache.set(stage.id, r);
-    if (_previewCache.size > 16) {
+    if (_previewCache.size > 48) {
       const firstKey = _previewCache.keys().next().value;
       const old = _previewCache.get(firstKey); _previewCache.delete(firstKey); old.dispose();
     }

@@ -388,7 +388,7 @@ function stepScene() {
   if (!settings.shake) fx.shake = 0;
 }
 
-const SAY = { 'FIGHT!': 'Fight!', 'K.O.': 'K.O.!', 'DOUBLE K.O.': 'Double K.O.', 'TIME!': 'Time!', 'FINAL ROUND': 'Final round!' };
+const SAY = { 'FIGHT!': 'Fight!', 'K.O.': 'K.O.!', 'DOUBLE K.O.': 'Double K.O.', 'TIME!': 'Time!', 'FINAL ROUND': 'Final round!', 'OVERLORD UNLEASHED': 'The Overlord is unleashed!' };
 
 function handleEvent(e, sc) {
   const quiet = sc.demo;

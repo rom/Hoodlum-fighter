@@ -264,7 +264,7 @@ export class InputBuffer {
   /** Same button group pressed `n` times within `window` frames. */
   mashed(mask, n = 3, window = 22) {
     let c = 0;
-    for (let a = 0; a < window + this.lenient * 6; a++) if (this.pressAt(a) & mask) c++;
+    for (let a = 0; a < window + this.lenient * 6; a++) if (this.press[(this.head - a + SIZE * 4) % SIZE] & mask) c++; // consumed presses count too
     return c >= n - (this.lenient >= 2 ? 1 : 0);
   }
   reset() {

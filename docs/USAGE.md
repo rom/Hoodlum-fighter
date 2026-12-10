@@ -1,245 +1,342 @@
 # Hoodlum Fighter: usage
 
-<p align="center">
-  <img src="images/title.jpg" alt="Title screen with the chrome logo over an animated sea" width="820">
-</p>
-
 1. [Playing](#1-playing)
-2. [Settings](#2-settings)
-3. [Running the server](#3-running-the-server)
-4. [Configuration reference](#4-configuration-reference)
-5. [Arcade launcher](#arcade-launcher)
+2. [Controls](#2-controls)
+3. [Fighting system](#3-fighting-system)
+4. [The roster](#4-the-roster)
+5. [Arcade mode, levels and progression](#5-arcade-mode-levels-and-progression)
+6. [Other modes](#6-other-modes)
+7. [Settings](#7-settings)
+8. [Server configuration](#8-server-configuration)
+9. [HTTP API](#9-http-api)
+10. [Arcade launcher](#arcade-launcher)
 
-Installing as a service is described in [INSTALL.md](INSTALL.md), the
-game's design and code in [DESIGN.md](DESIGN.md), and the hardening in
-[SECURITY.md](SECURITY.md).
+[INSTALL.md](INSTALL.md) covers building, installing and certificates,
+[DESIGN.md](DESIGN.md) the architecture and [SECURITY.md](SECURITY.md) the
+hardening.
 
 ## 1. Playing
 
-Open the game in a browser (by default `http://localhost:8095/`), pick a
-difficulty and press **Start patrol**. Each level opens with a briefing:
-the operation, the expected convoy, the weather and the tonnage quota.
+Start the server and open it in a browser:
 
-### Controls
+```bash
+bin/hoodlum-fighter -port 8095
+```
 
-| Action | Keyboard (two keys each, remappable) | Gamepad | Touch |
+Then go to `http://localhost:8095/`. The page is the whole game; nothing
+needs to be installed on the player's side. It runs in current Chrome,
+Edge, Firefox and Safari on desktops, phones, tablets and TVs, and can be
+added to the home screen as an app (it then starts in full screen,
+landscape).
+
+<p align="center">
+  <img src="images/title.jpg" alt="Title screen: the logo and the main menu over a CPU-vs-CPU demo fight" width="820">
+</p>
+
+The title screen runs a CPU-vs-CPU demo behind the menu. The menu offers
+**Arcade**, **Continue run** (when a saved run exists), **Versus**,
+**Training**, **Top 10**, **Move list**, **Settings** and, inside the
+arcade launcher, **Exit to arcade**.
+
+Sound starts with the first key press or tap (browsers do not allow sound
+before that).
+
+## 2. Controls
+
+Everything can be rebound in **Settings → Controls** (two keys per action
+and player).
+
+| Action | Player 1 | Player 2 | Gamepad |
 |---|---|---|---|
-| Ahead / turn west | ← or A | left stick / d-pad | stick |
-| Ahead / turn east | → or D | left stick / d-pad | stick |
-| Rise | ↑ or W | left stick / d-pad | stick |
-| Dive | ↓ or S | left stick / d-pad | stick |
-| Fire torpedo | Space or Right Ctrl | A or right trigger | FIRE |
-| Periscope up / down | Q or E | B | SCOPE |
-| Deck gun (surfaced) | F or G | X or left trigger | GUN |
-| Release decoy | R or X | Y | DECOY |
-| Silent running | C or Left Shift | shoulder buttons | SILENT |
-| Pause / menu | P or Esc | Start | ❚❚ |
-| Sound on / off | M | Back | |
+| Move, jump, crouch | W A S D or arrows | arrows or Num 8 4 5 6 | D-pad or left stick |
+| Light punch (LP) | U or Z | Insert or Num 7 | X |
+| Heavy punch (HP) | I or X | Home or Num 9 | Y |
+| Light kick (LK) | J or C | Delete or Num 1 | A |
+| Heavy kick (HK) | K or V | End or Num 3 | B |
+| Special assist (SP) | L or B | Page Down or Num 0 | shoulder buttons / triggers |
+| Start / pause | Enter or P | Num Enter or \\ | Start |
 
-With the periscope up, ← and → change the target among the ships ahead.
-Menus work with the arrow keys, Enter and Esc, or with the gamepad.
+In menus: arrows or the stick move, Enter / Space / LP / LK confirm,
+Esc / Backspace / HP / HK go back. On the character select screen the
+button that picks the fighter also picks the costume (LP, HP, LK, HK =
+four colour schemes).
 
-### The screen
+When two players share a keyboard, a key bound to both players belongs to
+player 2, so player 1 uses W A S D and U I J K L.
 
-<p align="center">
-  <img src="images/periscope-night.jpg" alt="Periscope at night: a freighter in the reticle, the data panel and the solution" width="820">
-</p>
-
-* **Top left**: score, level and the tonnage quota.
-* **Top centre**: the sonar strip, a cross-section of the whole level:
-  white merchants, grey escorts (amber when suspicious, red when they
-  have you), aircraft, divers (green), the thermal layer (dashed) and your
-  boat (amber dot). The frame shows what is on screen.
-* **Top right**: boats left, torpedoes (and the four tubes reloading),
-  decoys, gun ammunition, divers aboard.
-* **Left**: the depth gauge: periscope depth (green), firing depth
-  (amber), thermal layer (blue), seabed below you (brown) and test depth
-  (red).
-* **Bottom left**: hull, battery, speed and status (surfaced, periscope
-  depth, silent running, ...).
-* **Bottom centre**: the detection meter: undetected, suspicious,
-  searching, detected.
-* **Bottom right**: the target box with range, draught, the torpedo depth
-  and whether a shot now would hit.
-
-### Tips
-
-* Get ahead of the convoy and let it come to you; attacking from astern
-  is a long chase on a draining battery.
-* Raise the periscope before firing: an identified target gets the right
-  torpedo depth, and deep settings pass under the escorts.
-* Don't fire at point-blank range from deep: the torpedo is still
-  climbing when it reaches the ship.
-* After an attack, dive under the thermal layer, slow down, switch on
-  silent running and turn away. Drop a decoy when an escort runs in.
-* Surface to recharge only when the sonar strip shows no escorts nearby,
-  and not when aircraft are about (night helps).
-* Motor launches draw only 2 m: use the deck gun on the surface.
-
-### Levels, lives and the top 10
-
-There are 24 levels in six operations. A level ends when the sunk tonnage
-reaches the quota. If the convoy gets away first you lose a boat and play
-the level again. When the last boat is lost, the game is over.
-
-Each difficulty has its own **top 10**. If your score qualifies you can
-enter your name (with the keyboard, or the on-screen keys on a phone or
-with a gamepad). **Choose level** lets you start at any level you have
-reached on the selected difficulty (unless the server disables it).
-
-## 2. Settings
+**Touch.** On phones and tablets a virtual stick (it appears where the
+left thumb lands) and six buttons are shown during fights; the ❚❚ button
+pauses. Turn them on or off and change their size in Settings → Controls.
 
 <p align="center">
-  <img src="images/settings.jpg" alt="Settings: key bindings with two keys per action" width="720">
+  <img src="images/phone-touch.jpg" alt="A fight on a phone in landscape with the virtual stick and the LP, HP, LK, HK and SP buttons" width="720">
 </p>
 
-Settings are stored in the browser (`localStorage`), per browser and
-device.
+## 3. Fighting system
 
-* **Controls**: two keys per action. Select a slot and press the new key;
-  Delete or Backspace clears it, **Default keys** restores the defaults.
-* **Display**: colour palette (classic, night vision, amber, arctic, noir,
-  high contrast, colour-blind safe), boat colour, HUD colour, graphics
-  quality (low, medium, high, ultra), CRT effect, screen shake, HUD size,
-  reduced motion, aiming aids.
-* **Sound**: volume, sound effects, music.
-* **Touch & pad**: on-screen controls (auto, on, off) and vibration.
+Directions are written as they are on the numpad, for a fighter facing
+right: 6 = forward (→), 4 = back (←), 2 = down (↓), 3 = down-forward (↘),
+and so on. When the fighter faces left, everything is mirrored.
 
-On a phone or tablet the game uses the whole screen; landscape is best.
-"Full screen" on the title screen hides the browser bars.
+| Technique | Input |
+|---|---|
+| Walk / jump / crouch | → ← / ↑ ↖ ↗ / ↓ |
+| Block high / low | hold ← / hold ↙ while being attacked |
+| Dash forward / back | → → / ← ← (costs stamina) |
+| Throw | → or ← + HP close to the opponent |
+| Throw escape | press HP just as you are grabbed |
+| Quarter circle forward | ↓↘→ + button |
+| Quarter circle back | ↓↙← + button |
+| Dragon punch | →↓↘ + button |
+| Half circle | ←↙↓↘→ or →↘↓↙← + button |
+| 360 (command throw) | a full rotation + button, close (it may end in a jump: the throw still comes out) |
+| Charge | hold ← (or ↓) for about two thirds of a second, then → (or ↑) + button |
+| Mash | press the button three times quickly |
+| Super | ↓↘→↓↘→ + button, costs one full bar of the super meter |
+
+* **Chains and cancels.** Light attacks chain into other attacks (LP → LP
+  → HP, LK → HK, ↓LK → ↓HP and more). Any normal that connects (hit or
+  block) can be cancelled into a special or a super during its active
+  frames and the start of its recovery.
+* **Light and heavy versions.** LP/LK versions of a special are faster and
+  shorter, HP/HK versions slower, further and stronger.
+* **Input buffer.** Motions are read from the last 1.5 seconds of input
+  with a window per motion (about a quarter of a second for a quarter
+  circle), and a button pressed slightly early is remembered for a few
+  frames, so links and reversals on wake-up come out reliably.
+* **Assist.** The SP button performs specials without motions: SP = first
+  special, → + SP = second, ← + SP = third, ↓ + SP = super. *Input assist*
+  in the settings (and the two easiest difficulties) also makes the motion
+  reader more forgiving (skipped diagonals, wider windows, shorter
+  charges).
+* **Super meter.** Fills when you hit, get hit or block; holds two bars.
+* **Stamina.** Specials (10) and dashes (8) cost stamina, which refills
+  over time. An exhausted fighter's specials fizzle ("TIRED!") and walking
+  slows down. Winning levels in Arcade raises your maximum stamina.
+* **Damage scaling, counters, dizzies.** Long combos deal less per hit;
+  hitting an opponent during their attack start-up is a counter hit
+  (+25 %); a fighter who takes too much damage quickly gets dizzy.
+* **Juggles and knockdowns.** Launchers (heavy uppercuts, rising specials)
+  send the opponent up for juggles; knockdowns give a moment of wake-up
+  invulnerability.
+
+## 4. The roster
 
 <p align="center">
-  <img src="images/phone-landscape.jpg" alt="The game on a phone in landscape" width="640">
+  <img src="images/roster.jpg" alt="All twenty fighters side by side in their fighting stances" width="900">
 </p>
 
-## 3. Running the server
+Sixteen fighters are playable from the start; the four bosses become
+playable once you beat them in Arcade mode. P = either punch, K = either
+kick. The in-game **Move list** shows the same with the assist inputs.
+
+| Fighter | Who | Style | Specials | Super |
+|---|---|---|---|---|
+| **RICO** | "Razor" Reyes, Southside | brawler | Gutter Blast (↓↘→ + P); Rising Razor (→↓↘ + P); Switchblade Spin (↓↙← + K) | Gutter Inferno (↓↘→↓↘→ + P) |
+| **BRICK** | Malone, The Quarry Yards | grappler | Manhole Driver (360 + P); Bus Stop Lariat (mash P); Wrecking Ram (↓↘→ + K) | Demolition Day (↓↘→↓↘→ + P) |
+| **VEX** | Neon Vex, Midtown Clubs | kicker | Stiletto Storm (mash K); Neon Flip ([↓] ↑ + K); Heel Hammer (↓↘→ + K) | Neon Tempest (↓↘→↓↘→ + K) |
+| **JAH-RU** | "Dread" Santos, Harbour Favela | capoeira | Ginga Wheel (↓↙← + K); Martelo Rise (→↓↘ + K); Meia Lua Rush (↓↘→ + K) | Berimbau Storm (↓↘→↓↘→ + K) |
+| **KENZO** | "Spray" Kenzo, Tunnel 9 | brawler | Paint Bomb (↓↘→ + P); Fume Uppercut (→↓↘ + P); Tag Slide (↓↘→ + K) | Masterpiece (↓↘→↓↘→ + P) |
+| **MORROW** | "Chains", Scrap Row | long reach | Chain Lash (↓↘→ + P); Hook Pull (↓↙← + P); Rising Chain (→↓↘ + P) | Iron Cyclone (↓↘→↓↘→ + P) |
+| **DOC VOLT** | Dr. Ozmar Volt, Powerplant Heights | martial | Volt Ball (↓↘→ + P); Tesla Field (mash P); Arc Jump (→↓↘ + K) | Lightning Rod (↓↘→↓↘→ + P) |
+| **MAMA ROSA** | Rosa Bianchi, Little Market | boxer | Rolling Thunder ([←] → + P); Sunday Haymaker (↓↙← + P); Pan Counter (↓↙← + K) | Mama's Wrath (↓↘→↓↘→ + P) |
+| **JETT** | Jett Kowalski, Riverside Skatepark | kicker | Kickflip ([↓] ↑ + K); Rail Grind ([←] → + K); Ollie Dive (↓↘→ + K in the air) | 540 Madness (↓↘→↓↘→ + K) |
+| **LIN** | "Ghost" Lin, Lantern Street | martial | Hundred Palms (mash P); Crane Rise (→↓↘ + K); Ghost Step (←↓↙ + P) | Spirit Palm (↓↘→↓↘→ + P) |
+| **IVO** | "Tank" Petrov, Barracks Road | brawler | Mortar Toss ([←] → + P); Boot Flip ([↓] ↑ + K); Bulldozer (↓↘→ + K) | Carpet Bomb (↓↘→↓↘→ + P) |
+| **DELGADO** | "Smoke", Casino Row | trickster | Smoke Bomb (↓↘→ + P); Card Shark (↓↙← + P); Vanishing Act (←↓↙ + K) | Grand Illusion (↓↘→↓↘→ + P) |
+| **NOVA** | "Pixie" Nova, Basement Shows | kicker | Divebomb (↓↘→ + K in the air); Mosh Spin (↓↙← + K); Stage Dive (→↓↘ + P) | Encore (↓↘→↓↘→ + K) |
+| **HOOK** | Barnes, Pier 13 | boxer | Anchor Hook (↓↘→ + P); Harbour Slam (←↙↓↘→ + P); Wave Breaker (↓↙← + P) | Tidal Fury (↓↘→↓↘→ + P) |
+| **SANTOS** | "Slick" Santos, Uptown | martial | Gold Fang (↓↘→ + P); Not Today (↓↙← + P, counter); Knee Lift (→↓↘ + K) | Payday (↓↘→↓↘→ + P) |
+| **TAMSIN** | "Tiger" Tamsin, Gym 88 | muay thai | Tiger Knee (→↓↘ + K); Elbow Rush (↓↘→ + P); Clinch Knee (←↙↓↘→ + K) | Tiger Fury (↓↘→↓↘→ + K) |
+| **BIG SAL** (boss, level 10) | The Loan Shark, Gold Coast Lounge | grappler | Collection Call (↓↘→ + P); Debt Crusher (360 + P); Gold Toss (↓↙← + P) | Foreclosure (↓↘→↓↘→ + P) |
+| **LADY VIPER** (boss, level 20) | Queen of the Eastside, Serpent Tower | kicker | Venom Spit (↓↘→ + P); Fang Flip ([↓] ↑ + K); Coil Strike (↓↙← + K) | Viper Pit (↓↘→↓↘→ + P) |
+| **THE WARDEN** (boss, level 30) | Iron Maxwell, Blackgate Pen | grappler | Riot Charge (↓↘→ + K); Lockdown (360 + P); Tear Gas (↓↘→ + P) | Solitary (↓↘→↓↘→ + P) |
+| **KAIN** (megaboss, level 40) | The Overlord, Summit Tower | martial | Overlord Flame (↓↘→ + P); Ascension (→↓↘ + P); Shadow Shift (←↓↙ + K) | Judgement (↓↘→↓↘→ + P) |
+
+## 5. Arcade mode, levels and progression
+
+Pick a difficulty and a fighter, then fight your way through **40
+levels**, each on its own stage with its own music. Every match is best of
+three rounds (configurable).
+
+<p align="center">
+  <img src="images/stages.jpg" alt="Contact sheet of all forty stages, from Rust Alley to the Summit Tower" width="900">
+</p>
+
+* **Bosses** wait at levels 10 (Big Sal), 20 (Lady Viper) and 30 (The
+  Warden); the **megaboss** Kain waits at level 40 with more health,
+  stronger attacks and a second phase. Beating a boss makes them playable.
+* Your mirror image (a shadow costume) appears late in the run.
+* **Every won level** gives XP and raises **strength** (+1, +3 for a boss:
+  1.5 % more damage per point) and **stamina** (+1, +3 for a boss: a
+  bigger stamina bar, faster stamina regeneration and a little more
+  health). XP raises your rank. Opponents get stronger level by level too.
+* **Score** per level: victory bonus (grows with the level), time bonus,
+  vitality (health left), max combo, perfect rounds, damage dealt, boss
+  bonuses, all multiplied by the difficulty's score multiplier.
+* **Continues.** Lose a match and you may continue (the level restarts,
+  your progress stays). The run is saved in the browser after every level,
+  so **Continue run** on the title screen picks it up later, even after
+  the browser was closed.
+* At the end of a run (game over or after level 40) you enter your name
+  for the **Top 10**.
+
+<p align="center">
+  <img src="images/tally.jpg" alt="Level cleared screen: score breakdown, XP bar, +1 strength, +1 stamina, rank up" width="640">
+</p>
+
+| Difficulty | CPU damage | Your damage | Continues | Score × | Input assist |
+|---|---|---|---|---|---|
+| Super easy | 0.5 | 1.4 | unlimited | 0.5 | very lenient |
+| Easy | 0.7 | 1.2 | 9 | 0.75 | lenient |
+| Normal | 1.0 | 1.0 | 5 | 1 | off (setting) |
+| Hard | 1.15 | 0.95 | 3 | 1.25 | off (setting) |
+| Super hard | 1.3 | 0.9 | 2 | 1.5 | off (setting) |
+| Insane | 1.5 | 0.85 | none | 2 | off (setting) |
+
+The CPU also becomes faster to react, blocks and punishes more and combos
+more as the difficulty and the level go up. On Insane it reads your
+attacks frame by frame.
+
+## 6. Other modes
+
+* **Versus**: player vs CPU, player vs player (shared keyboard or two
+  gamepads) or CPU vs CPU, on any of the 40 stages. Rematch or change
+  fighters afterwards.
+* **Training**: no timer, health refills, the super meter can stay full.
+  The pause menu sets the dummy (stand, crouch, jump, block high, block
+  low, or a CPU that fights back) and shows the input display and
+  hitboxes.
+* **Top 10**: one table per difficulty plus an overall table.
+* **Move list**: every fighter's specials and super with the inputs, and
+  the basics.
+
+## 7. Settings
+
+Kept per browser (local storage). The server sets the defaults (section 8).
+
+* **Game**: default difficulty, rounds to win (1–3), round time (30, 60, 99
+  s or unlimited), input assist, input display, hitboxes, reset progress.
+* **Controls**: key bindings for both players (two keys each), touch
+  controls (auto/always/off) and their size, reset to defaults.
+* **Audio**: music, sound effects, announcer voice, master/music/effects
+  volume. Every level has its own generated music track; the title,
+  select, versus, victory, game over, ending and high score screens have
+  their own too.
+* **Video**: theme (Neon Nights, Arcade Classic, Sunset Strip, Toxic
+  Sewer, Cold Steel, Blood Moon, Film Noir), accent colour, render quality
+  (auto lowers the resolution when frames take too long), particle amount,
+  screen shake, FPS counter.
+
+<p align="center">
+  <img src="images/settings.jpg" alt="Settings, controls tab: key bindings for player 1" width="640">
+</p>
+
+## 8. Server configuration
+
+Sources, from lowest to highest precedence: built-in defaults, a JSON file
+(`-config FILE` or `HOODLUM_CONFIG`; unknown keys are errors), environment
+variables `HOODLUM_<FLAG>` (dashes become underscores, e.g.
+`HOODLUM_ROUND_TIME=60`) and command line flags.
 
 ```bash
-make build
+hoodlum-fighter -config /etc/hoodlum-fighter/config.json -port 9000 -difficulty hard
 ```
 
 ```bash
-./bin/hoodlum-fighter
-```
-
-The first command builds `bin/hoodlum-fighter` (one static binary with the web
-client inside), the second serves the game on `http://0.0.0.0:8095/`. To
-change the port:
-
-```bash
-./bin/hoodlum-fighter -port 9000
-```
-
-Every option can be given in three ways, and later ones win:
-
-1. a JSON file: `-config /etc/hoodlum-fighter/config.json` (or `HOODLUM_CONFIG`);
-   unknown keys are errors, so typos do not go unnoticed;
-2. environment variables: `HOODLUM_` plus the flag name in capitals with
-   underscores, e.g. `HOODLUM_PORT=9000`, `HOODLUM_TLS_CERT=...`;
-3. command-line flags.
-
-```bash
-./bin/hoodlum-fighter -config configs/hoodlum-fighter.json -check-config
+hoodlum-fighter -print-config
 ```
 
 ```bash
-./bin/hoodlum-fighter -port 9000 -difficulty hard -print-config
+hoodlum-fighter -check-config -config /etc/hoodlum-fighter/config.json
 ```
 
-The first command validates a configuration and exits; the second prints
-the effective configuration as JSON (a good start for a config file).
-
-### HTTPS
-
-```bash
-scripts/gen-selfsigned.sh -n game.lan -n 192.168.1.20
-```
-
-```bash
-./bin/hoodlum-fighter -port 8443 -tls-cert tls/fullchain.pem -tls-key tls/privkey.pem -tls-redirect-port 8080
-```
-
-The first command creates a self-signed certificate in `tls/` (with `-c`
-it creates a small local CA instead, which you trust once). The second
-serves HTTPS on 8443 and redirects plain HTTP on 8080 to it. Let's Encrypt
-is covered in [INSTALL.md](INSTALL.md#4-certificates). The certificate is
-reloaded without a restart on `SIGHUP` and when the files change.
-
-### Signals and logs
-
-* `SIGHUP`: reload the TLS certificate and key.
-* `SIGINT` / `SIGTERM`: finish open requests (up to 10 s) and exit.
-* Logs go to standard error, as text or JSON (`-log-format json`).
-
-## 4. Configuration reference
+The first starts on port 9000 with Hard as the default difficulty, the
+second prints the effective configuration, the third validates a file.
+`configs/hoodlum-fighter.json` is a complete example.
 
 | JSON key | Flag | Default | Meaning |
 |---|---|---|---|
-| `listen` | `-listen` | `0.0.0.0` | listen address (IP or host name) |
+| `listen` | `-listen` | `0.0.0.0` | listen address |
 | `port` | `-port` | `8095` | TCP port (HTTP, or HTTPS with a certificate) |
-| `dataDir` | `-data-dir` | `data` | high scores (`scores.json`) and the token key (`secret.key`) |
+| `dataDir` | `-data-dir` | `data` | high scores and the token key |
 | `staticDir` | `-static-dir` | (embedded) | serve the client from a directory (development) |
-| `logLevel` | `-log-level` | `info` | `debug`, `info`, `warn`, `error` |
-| `logFormat` | `-log-format` | `text` | `text` or `json` |
-| `trustProxyHeaders` | `-trust-proxy-headers` | `false` | use `X-Forwarded-For` from trusted proxies |
-| `trustedProxies` | `-trusted-proxies` | `127.0.0.0/8,::1/128` | proxies whose headers are trusted |
-| `frameAncestors` | `-frame-ancestors` | `'self'` | origins allowed to embed the game |
-| `tls.cert` | `-tls-cert` | | certificate chain (PEM); enables HTTPS |
-| `tls.key` | `-tls-key` | | private key (PEM) |
-| `tls.redirectPort` | `-tls-redirect-port` | `0` | plain HTTP port that redirects to HTTPS (0 = off) |
-| `tls.acmeWebroot` | `-acme-webroot` | | served at `/.well-known/acme-challenge/` on the redirect port |
-| `tls.hsts` | `-hsts` | `false` | send `Strict-Transport-Security` |
-| `tls.minVersion` | `-tls-min-version` | `1.2` | `1.2` or `1.3` |
-| `sandbox.enabled` | `-sandbox` | `true` | confine the process (see SECURITY.md) |
-| `sandbox.user`, `.group` | `-sandbox-user`, `-sandbox-group` | | drop to this user when started as root |
-| `sandbox.strict` | `-sandbox-strict` | `false` | refuse to start if a mechanism is missing |
-| `sandbox.landlock` | `-landlock` | `true` | Landlock file system and network rules |
-| `sandbox.seccomp` | `-seccomp` | `true` | seccomp system call filter |
-| `sandbox.noNewPrivs`, `.dropCapabilities` | | `true` | no_new_privs, drop all capabilities |
-| `sandbox.extraReadPaths` | | `[]` | more read-only paths under Landlock |
-| `game.title` | `-title` | `Hoodlum Fighter` | title in the browser |
+| `logLevel`, `logFormat` | `-log-level`, `-log-format` | `info`, `text` | `debug`…`error`; `text` or `json` |
+| `trustProxyHeaders` | `-trust-proxy-headers` | `false` | honour `X-Forwarded-For/-Proto` from `trustedProxies` |
+| `trustedProxies` | `-trusted-proxies` | loopback | CIDRs of trusted proxies |
+| `frameAncestors` | `-frame-ancestors` | `'self'` | who may embed the game in a frame |
+| `tls.cert`, `tls.key` | `-tls-cert`, `-tls-key` | | PEM files; enables HTTPS, reloaded on `SIGHUP` |
+| `tls.redirectPort` | `-tls-redirect-port` | `0` | HTTP port redirecting to HTTPS (and serving ACME) |
+| `tls.acmeWebroot` | `-acme-webroot` | | directory for Let's Encrypt HTTP-01 challenges |
+| `tls.hsts`, `tls.minVersion` | `-hsts`, `-tls-min-version` | `false`, `1.2` | HSTS header, minimum TLS version |
+| `sandbox.*` | `-sandbox`, `-sandbox-user`, `-sandbox-group`, `-sandbox-strict`, `-landlock`, `-seccomp` | on | in-process sandbox, see SECURITY.md |
+| `game.title` | `-title` | `Hoodlum Fighter` | page title |
 | `game.defaultDifficulty` | `-difficulty` | `normal` | `supereasy`, `easy`, `normal`, `hard`, `superhard`, `insane` |
-| `game.scoresPerTable` | `-scores-per-table` | `10` | entries per top list |
+| `game.roundsToWin` | `-rounds` | `2` | rounds needed to win a match (1–3) |
+| `game.roundTime` | `-round-time` | `99` | seconds per round (0 = unlimited, else 20–99) |
+| `game.continues` | `-continues` | `-1` | continues per arcade run (-1 = per difficulty) |
+| `game.theme` | `-theme` | `neon` | default colour theme |
+| `game.music`, `game.announcer` | `-music`, `-announcer` | `true` | default switches |
+| `game.touchControls` | `-touch-controls` | `auto` | `auto`, `on`, `off` |
+| `game.scoresPerTable` | `-scores-per-table` | `10` | entries per table |
 | `game.maxNameLength` | `-max-name-length` | `14` | longest player name |
-| `game.allowLevelSelect` | `-level-select` | `true` | start at levels already reached |
-| `game.startLives` | `-lives` | `0` | lives at start (0 = per difficulty) |
-| `game.touchControls` | `-touch-controls` | `auto` | on-screen controls: `auto`, `on`, `off` |
-| `game.music` | `-music` | `true` | music on by default |
-| `game.maxScorePerSecond` | `-max-score-per-second` | `2500` | plausibility bound for submitted scores |
-| `game.scoreSecret` | `-score-secret` | (random) | key for run tokens; default is `dataDir/secret.key` |
-| `limits.requestsPerMinute` | `-rate-limit` | `600` | requests per minute per client (0 = off) |
-| `limits.scoresPerMinute` | `-score-rate-limit` | `6` | score submissions per minute per client |
-| `limits.maxBodyBytes` | | `16384` | largest request body |
-| `limits.maxHeaderBytes` | | `16384` | largest request header |
-| `limits.readTimeout` | `-read-timeout` | `15s` | HTTP read timeout |
-| `limits.writeTimeout` | `-write-timeout` | `30s` | HTTP write timeout |
-| `limits.idleTimeout` | `-idle-timeout` | `2m` | keep-alive idle timeout |
+| `game.runTokenTTL` | `-run-token-ttl` | `168h` | how long a run may take before its score is refused |
+| `game.maxScorePerSecond` | `-max-score-per-second` | `8000` | plausibility bound for scores |
+| `game.allowLevelSelect` | `-level-select` | `false` | accept runs that start after level 1 (custom clients) |
+| `game.scoreSecret` | `-score-secret` | random key file | HMAC key for run tokens (≥ 16 characters) |
+| `limits.requestsPerMinute` | `-rate-limit` | `600` | requests per minute per client IP (0 = off) |
+| `limits.scoresPerMinute` | `-score-rate-limit` | `6` | score submissions per minute per IP |
+| `limits.readTimeout` … | `-read-timeout`, `-write-timeout`, `-idle-timeout` | 15s, 30s, 2m | HTTP timeouts |
+| `limits.maxBodyBytes`, `maxHeaderBytes` | | 16 KiB | request size limits |
 
-`configs/hoodlum-fighter.json` is a complete example. Other switches:
-`-config FILE`, `-check-config`, `-print-config`, `-version`, `-h`.
+Changing the port: `-port 8443`, `HOODLUM_PORT=8443` or `"port": 8443`
+(and run `scripts/install.sh -p 8443` for the systemd unit, which only
+allows the configured ports to be bound).
+
+Signals: `SIGHUP` reloads the TLS certificate, `SIGINT`/`SIGTERM` shut
+down gracefully.
+
+## 9. HTTP API
+
+| Method and path | Purpose |
+|---|---|
+| `GET /healthz` | liveness (`ok`), never rate limited |
+| `GET /api/config` | client defaults (title, difficulties, levels, rounds, theme …) |
+| `POST /api/run` `{"difficulty","level"}` | start a run; returns a signed single-use `token` |
+| `GET /api/scores?difficulty=all\|<id>` | `{"difficulty","size","entries":[{name,score,level,fighter,maxCombo,cleared,difficulty,date}]}` |
+| `POST /api/scores` `{"token","name","score","level","fighter","maxCombo","cleared","difficulty"}` | submit; returns the rank and the table |
+
+POSTs must be `application/json`, same origin, at most 16 KiB.
 
 ## Arcade launcher
 
-Hoodlum Fighter works with the
-[arcade launcher](https://github.com/rom/arcadelauncher): the launcher
-starts it, shows its top 10 in the hall of fame, and players return to the
-arcade by holding **Esc**.
-
-1. Build and install the binary where the launcher expects its games
-   (`gamesDir/hoodlum-fighter/hoodlum-fighter`), or let the launcher build it from the `source`
-   section of the catalog entry (`make build`, `bin/hoodlum-fighter`).
-2. Add the entry from `deploy/arcade/hoodlum-fighter.json` to the `games` list of the
-   launcher's `arcade.json`.
-3. Copy `deploy/arcade/hoodlum-fighter.jpg` (960×600) to the launcher's
-   `web/img/covers/`.
+Hoodlum Fighter is ready for the
+[arcade launcher](https://github.com/rom/arcadelauncher). Add the entry in
+`deploy/arcade/hoodlum-fighter.json` to the launcher's `games` list, copy
+`deploy/arcade/hoodlum-fighter.jpg` (960×600) to its covers directory and
+install the binary (`make build`, or let the launcher build it from the
+`source` block).
 
 <p align="center">
-  <img src="images/cover.jpg" alt="Arcade cover: a torpedoed escort burning beside a freighter, the U-boat below" width="480">
+  <img src="images/cover.jpg" alt="Arcade cover: Rico throws a fireball at Kain in a rainy alley under the Hoodlum Fighter logo" width="480">
 </p>
 
-The entry starts the game with
-`-listen {address} -port {port} -data-dir {data} -trust-proxy-headers=true`,
-reads the scores from `/api/scores?difficulty=all` (list `entries`, with
-the difficulty as detail), uses `/healthz` for health checks, maps the
-arcade buttons to arrows, Space (A, fire), Q (B, periscope), F (X, gun),
-R (Y, decoy), Enter and Esc, and lets the game read the gamepad itself.
+How it fits together:
+
+* **Start.** The launcher runs `hoodlum-fighter -listen 127.0.0.1 -port
+  {port} -data-dir {data} -trust-proxy-headers=true` and waits for
+  `/healthz`. The game needs nothing else: no files outside its data
+  directory, no outbound connections.
+* **Input.** The game reads gamepads itself (`"nativeGamepad": true`).
+  The `keys` block maps the launcher's virtual pad to the default
+  keyboard bindings (A = LK, B = HK, X = LP, Y = HP, Start = pause).
+* **Exit.** Holding Esc (or the launcher's menu) leaves the game as
+  usual; a short Esc press reaches the game and pauses it. The title
+  screen and the pause menu also show **Exit to arcade** when the game
+  runs in the launcher's frame; it posts `{source: "arcade-bridge", type:
+  "exit"}` to the launcher, which closes the game.
+* **High scores.** The launcher reads `/api/scores?difficulty=all` (list
+  `entries`; `name`, `score`, `date`, and the difficulty as detail) for
+  its hall of fame, and a POST to `/api/scores` tells it that a run ended.
+* **Isolation.** Each game has its own origin, so the game's saved runs
+  and settings stay separate from the launcher's.

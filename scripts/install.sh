@@ -80,9 +80,9 @@ if [ "$uninstall" -eq 1 ]; then
   if command -v semodule >/dev/null 2>&1 && semodule -l 2>/dev/null | grep -qw '^hoodlum-fighter'; then
     if command -v semanage >/dev/null 2>&1; then
       # port labels reference the module's type: remove them first
-      semanage port -l -C 2>/dev/null | awk '$1 == "hoodlum-fighter_port_t" {print $3}' | tr ',' '\n' \
+      semanage port -l -C 2>/dev/null | awk '$1 == "hoodlum_port_t" {print $3}' | tr ',' '\n' \
         | while read -r p; do
-            [ -n "$p" ] && semanage port -d -t hoodlum-fighter_port_t -p tcp "${p// /}" 2>/dev/null || true
+            [ -n "$p" ] && semanage port -d -t hoodlum_port_t -p tcp "${p// /}" 2>/dev/null || true
           done
     fi
     semodule -r hoodlum-fighter || true

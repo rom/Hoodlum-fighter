@@ -81,3 +81,30 @@ func TestArcadeLauncherArgs(t *testing.T) {
 		t.Fatalf("%+v", cfg)
 	}
 }
+
+func TestShippedConfig(t *testing.T) {
+	cfg, _, err := Load([]string{"-config", "../../configs/hoodlum-fighter.json"}, noEnv, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Port != 8095 || cfg.Game.RunTokenTTL.Duration != 168*time.Hour || cfg.Game.RoundsToWin != 2 {
+		t.Fatalf("unexpected %+v", cfg.Game)
+	}
+}
+
+func TestGameOptionValidation(t *testing.T) {
+	c := Default()
+	c.Game.RoundsToWin = 4
+	c.Game.RoundTime = 5
+	c.Game.Theme = "plaid"
+	c.Game.Continues = -2
+	err := c.Validate()
+	for _, want := range []string{"roundsToWin", "roundTime", "theme", "continues"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+}

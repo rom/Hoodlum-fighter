@@ -183,8 +183,8 @@ sudo apparmor_parser -r deploy/apparmor/usr.local.bin.hoodlum-fighter
 ```
 
 The SELinux module (needs `selinux-policy-devel`) confines hoodlum-fighter to the
-`hoodlum-fighter_t` domain: it may read its binary and `/etc/hoodlum-fighter`, write
-`/var/lib/hoodlum-fighter` and bind its own port (`hoodlum-fighter_port_t`) and 80/443. The
+`hoodlum_t` domain: it may read its binary and `/etc/hoodlum-fighter`, write
+`/var/lib/hoodlum-fighter` and bind its own port (`hoodlum_port_t`) and 80/443. The
 AppArmor profile does the same for Debian and Ubuntu. Details in
 [SECURITY.md](SECURITY.md).
 
