@@ -230,3 +230,14 @@ table.scores td.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-aspect-ratio: 4/3) { .stages.list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .fps[hidden], [hidden] { display: none !important; }
 .panel .vs { text-align: center; font-size: calc(var(--u) * 4); }
+
+/* language flags (flags.css) in the top right corner */
+@media (max-width: 900px) {
+  .panel { max-height: calc(100vh - 112px); }
+  .select { padding-top: 48px; }
+  table.scores { width: 100%; }
+  #rotate-hint { left: 10px; transform: none; max-width: calc(100vw - 106px); }
+}
+@media (max-height: 500px) {
+  .panel { max-width: calc(100vw - 200px); max-height: 92vh; }
+}

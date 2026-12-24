@@ -11,6 +11,7 @@ import { stance, PoseBook } from './poses.js';
 import { FLOOR, WORLD_W } from './engine.js';
 import { clamp, lerp, TAU, fmtInt } from './util.js';
 import { outlined } from './fx.js';
+import { t } from './i18n.js';
 
 export const VIEW_H = 720;
 
@@ -137,7 +138,7 @@ export class Renderer {
 
   drawHud(fight, hud, time) {
     const ctx = this.ctx, W = this.viewW;
-    const barW = Math.min(500, W / 2 - 110), barH = 26, top = 34;
+    const barW = Math.min(500, W / 2 - 110), barH = 26, top = 34 + (hud.menu ? this.flagRoom() : 0);
     for (let i = 0; i < 2; i++) {
       const f = fight.f[i];
       const hp = clamp(f.hp / f.maxHp, 0, 1);
@@ -156,7 +157,7 @@ export class Renderer {
       outlined(ctx, f.def.name, right ? x0 + barW - 4 : x0 + 4, top + barH + 26, '#ffffff', 5);
       ctx.font = '700 14px Arial, sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      const tag = hud.tags && hud.tags[i];
+      const tag = hud.tags && hud.tags[i] && hud.tags[i]();
       if (tag) ctx.fillText(tag, right ? x0 + barW - 4 - ctx.measureText(f.def.name).width * 1.6 - 14 : x0 + 4 + 22 * 0.62 * f.def.name.length + 14, top + barH + 24);
       // round wins
       for (let r = 0; r < fight.roundsToWin; r++) {
@@ -198,7 +199,7 @@ export class Renderer {
       ctx.save();
       ctx.textAlign = 'center';
       ctx.font = '900 15px "Arial Black", Impact, sans-serif';
-      const lbl = hud.boss ? (hud.boss === 'megaboss' ? `LEVEL ${hud.level} · FINAL BOSS` : `LEVEL ${hud.level} · BOSS`) : `LEVEL ${hud.level} / 40`;
+      const lbl = hud.boss ? (hud.boss === 'megaboss' ? t('LEVEL {n} · FINAL BOSS', { n: hud.level }) : t('LEVEL {n} · BOSS', { n: hud.level })) : t('LEVEL {n} / {max}', { n: hud.level, max: 40 });
       outlined(ctx, lbl, W / 2, top + 66, hud.boss ? '#ff6060' : '#ffffff', 4);
       ctx.font = '700 15px Arial, sans-serif';
       outlined(ctx, fmtInt(hud.score || 0), W / 2, top + 86, '#ffe066', 4);
@@ -206,10 +207,16 @@ export class Renderer {
     }
     if (hud.training) {
       ctx.save(); ctx.textAlign = 'center'; ctx.font = '900 16px "Arial Black", sans-serif';
-      outlined(ctx, 'TRAINING', W / 2, top + 66, '#7cf0ff', 4);
+      outlined(ctx, t('TRAINING'), W / 2, top + 66, '#7cf0ff', 4);
       ctx.restore();
     }
     if (hud.inputs) this.inputDisplay(ctx, fight.f[0], 40, 140);
+  }
+
+  /** How far down the HUD moves behind a menu to clear the language flags. */
+  flagRoom() {
+    const px = this.canvas.width / innerWidth;
+    return Math.max(0, (46 * px - this.offY) / this.scale - 8);
   }
 
   healthBar(ctx, x, y, w, h, hp, trail, right, time, f) {
@@ -252,7 +259,7 @@ export class Renderer {
     path(); ctx.stroke();
     if (f.phase2) {
       ctx.font = '900 13px "Arial Black", sans-serif'; ctx.textAlign = right ? 'left' : 'right';
-      outlined(ctx, 'ENRAGED', right ? x + 6 : x + w - 6, y + h - 6, '#ff4060', 3);
+      outlined(ctx, t('ENRAGED'), right ? x + 6 : x + w - 6, y + h - 6, '#ff4060', 3);
     }
     ctx.restore();
   }
@@ -281,7 +288,7 @@ export class Renderer {
     ctx.font = 'italic 900 15px "Arial Black", sans-serif';
     ctx.textAlign = right ? 'right' : 'left';
     const ready = meter >= 100;
-    outlined(ctx, ready ? 'SUPER READY!' : 'SUPER', right ? x + w : x, y + h + 17, ready ? ((time * 3) % 1 < 0.5 ? '#7cf0ff' : '#ffffff') : '#a0b0d0', 4);
+    outlined(ctx, ready ? t('SUPER READY!') : t('SUPER'), right ? x + w : x, y + h + 17, ready ? ((time * 3) % 1 < 0.5 ? '#7cf0ff' : '#ffffff') : '#a0b0d0', 4);
     void f;
     ctx.restore();
   }
@@ -301,7 +308,7 @@ export class Renderer {
     ctx.fillRect(right ? X + w - fw : X, y, fw, h);
     ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(200,255,200,0.5)'; ctx.strokeRect(X, y, w, h);
     ctx.font = '700 10px Arial'; ctx.fillStyle = 'rgba(220,255,220,0.8)'; ctx.textAlign = right ? 'right' : 'left';
-    ctx.fillText('STAMINA', right ? X + w : X, y - 3);
+    ctx.fillText(t('STAMINA'), right ? X + w : X, y - 3);
     ctx.restore();
   }
 

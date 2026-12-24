@@ -5,6 +5,7 @@
 
 import { FIGHTERS, BOSSES } from './fighters.js';
 import { rng } from './util.js';
+import { N_ } from './i18n.js';
 
 export const LEVELS = 40;
 const RUN_KEY = 'hoodlum.run.v1';
@@ -98,13 +99,13 @@ export function winLevel(run, fight, player) {
   const hpLeft = roundsWon.reduce((a, r) => a + r.hp[0], 0) / Math.max(1, roundsWon.length);
   const combo = player.stats.maxCombo;
   const parts = [
-    { label: 'Victory', score: Math.round(1000 * (1 + lvl * 0.1)) },
-    { label: 'Time bonus', score: timeLeft * 100 },
-    { label: 'Vitality', score: Math.round(hpLeft * 3000) },
-    { label: `Max combo ×${combo}`, score: combo * combo * 50 },
+    { label: N_('Victory'), score: Math.round(1000 * (1 + lvl * 0.1)) },
+    { label: N_('Time bonus'), score: timeLeft * 100 },
+    { label: N_('Vitality'), score: Math.round(hpLeft * 3000) },
+    { label: N_('Max combo ×{n}'), n: combo, score: combo * combo * 50 },
   ];
-  if (perfects) parts.push({ label: `Perfect ×${perfects}`, score: perfects * 5000 });
-  if (boss !== 'none') parts.push({ label: boss === 'megaboss' ? 'Overlord defeated' : 'Boss defeated', score: boss === 'megaboss' ? 50000 : 15000 });
+  if (perfects) parts.push({ label: N_('Perfect ×{n}'), n: perfects, score: perfects * 5000 });
+  if (boss !== 'none') parts.push({ label: boss === 'megaboss' ? N_('Overlord defeated') : N_('Boss defeated'), score: boss === 'megaboss' ? 50000 : 15000 });
   const raw = parts.reduce((a, p) => a + p.score, 0) + Math.round(player.stats.damageDealt * 5);
   const total = Math.round(raw * d.scoreMul);
   const xp = Math.round((120 + lvl * 25 + perfects * 150 + combo * 12 + (boss !== 'none' ? 400 : 0)) * d.xpMul);

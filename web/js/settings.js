@@ -2,26 +2,27 @@
 // are applied first, then whatever the player changed.
 
 import { DEFAULT_KEYS } from './input.js';
+import { N_ } from './i18n.js';
 
 const KEY = 'hoodlum.settings.v1';
 
 export const THEMES = {
-  neon: { name: 'Neon Nights', accent: '#ff3fa4', accent2: '#29c4ff', bg: '#0b0716', panel: 'rgba(20,10,40,0.82)', text: '#ffffff' },
-  classic: { name: 'Arcade Classic', accent: '#ffd23f', accent2: '#ff4040', bg: '#0a0a14', panel: 'rgba(10,10,30,0.85)', text: '#ffffff' },
-  sunset: { name: 'Sunset Strip', accent: '#ff8a3c', accent2: '#ffd23f', bg: '#1a0a14', panel: 'rgba(40,12,24,0.84)', text: '#fff4e8' },
-  toxic: { name: 'Toxic Sewer', accent: '#7cff5f', accent2: '#c0ff3f', bg: '#05120a', panel: 'rgba(6,26,14,0.85)', text: '#eaffea' },
-  ice: { name: 'Cold Steel', accent: '#7fe8ff', accent2: '#c8d8ff', bg: '#060c16', panel: 'rgba(10,20,36,0.85)', text: '#eef6ff' },
-  blood: { name: 'Blood Moon', accent: '#ff3040', accent2: '#ffb0b0', bg: '#120406', panel: 'rgba(30,6,10,0.86)', text: '#fff0f0' },
-  mono: { name: 'Film Noir', accent: '#f0f0f0', accent2: '#a0a0a0', bg: '#080808', panel: 'rgba(20,20,20,0.86)', text: '#ffffff' },
+  neon: { name: N_('Neon Nights'), accent: '#ff3fa4', accent2: '#29c4ff', bg: '#0b0716', panel: 'rgba(20,10,40,0.82)', text: '#ffffff' },
+  classic: { name: N_('Arcade Classic'), accent: '#ffd23f', accent2: '#ff4040', bg: '#0a0a14', panel: 'rgba(10,10,30,0.85)', text: '#ffffff' },
+  sunset: { name: N_('Sunset Strip'), accent: '#ff8a3c', accent2: '#ffd23f', bg: '#1a0a14', panel: 'rgba(40,12,24,0.84)', text: '#fff4e8' },
+  toxic: { name: N_('Toxic Sewer'), accent: '#7cff5f', accent2: '#c0ff3f', bg: '#05120a', panel: 'rgba(6,26,14,0.85)', text: '#eaffea' },
+  ice: { name: N_('Cold Steel'), accent: '#7fe8ff', accent2: '#c8d8ff', bg: '#060c16', panel: 'rgba(10,20,36,0.85)', text: '#eef6ff' },
+  blood: { name: N_('Blood Moon'), accent: '#ff3040', accent2: '#ffb0b0', bg: '#120406', panel: 'rgba(30,6,10,0.86)', text: '#fff0f0' },
+  mono: { name: N_('Film Noir'), accent: '#f0f0f0', accent2: '#a0a0a0', bg: '#080808', panel: 'rgba(20,20,20,0.86)', text: '#ffffff' },
 };
 
 export const DIFFICULTIES = [
-  { id: 'supereasy', name: 'Super Easy', desc: 'Lenient inputs, weak opponents, unlimited continues.' },
-  { id: 'easy', name: 'Easy', desc: 'For learning the moves.' },
-  { id: 'normal', name: 'Normal', desc: 'The way the street intended.' },
-  { id: 'hard', name: 'Hard', desc: 'Opponents block, punish and combo.' },
-  { id: 'superhard', name: 'Super Hard', desc: 'Fast reactions, two continues.' },
-  { id: 'insane', name: 'Insane', desc: 'They read your inputs. No continues.' },
+  { id: 'supereasy', name: N_('Super Easy'), desc: N_('Lenient inputs, weak opponents, unlimited continues.') },
+  { id: 'easy', name: N_('Easy'), desc: N_('For learning the moves.') },
+  { id: 'normal', name: N_('Normal'), desc: N_('The way the street intended.') },
+  { id: 'hard', name: N_('Hard'), desc: N_('Opponents block, punish and combo.') },
+  { id: 'superhard', name: N_('Super Hard'), desc: N_('Fast reactions, two continues.') },
+  { id: 'insane', name: N_('Insane'), desc: N_('They read your inputs. No continues.') },
 ];
 
 export function defaults(server = {}) {
@@ -46,6 +47,7 @@ export function defaults(server = {}) {
     hitboxes: false,
     keys: structuredClone(DEFAULT_KEYS),
     name: '',
+    lang: '', // en | sv, '' follows the browser
     fps: false,
   };
 }

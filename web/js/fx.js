@@ -5,6 +5,7 @@
 
 import { rgb, css, shade, mix, clamp, TAU, lerp, easeOutBack } from './util.js';
 import { FLOOR } from './engine.js';
+import { t as tr } from './i18n.js';
 
 const MAX = 700;
 
@@ -38,7 +39,7 @@ export class Effects {
       case 'combo': this.combo[e.side] = { n: e.n, t: 0 }; break;
       case 'text': this.texts.push({ text: e.text, side: e.side, color: e.color || '#fff', t: 0, big: e.big }); break;
       case 'specialName': this.texts.push({ text: e.name, side: e.side, color: '#ffffff', t: 0, small: true }); break;
-      case 'announce': this.announce = { text: e.text, t: 0, big: e.big }; break;
+      case 'announce': this.announce = { text: e.text, p: e.p, t: 0, big: e.big }; break;
       case 'superFlash': this.superFlash = { side: e.side, name: e.name, t: 0 }; this.flash = 0.6; break;
       case 'ko': this.flash = 1; this.koBurst(e.x, e.y); break;
       case 'excite': this.excite = Math.min(1, this.excite + e.v * 0.35); break;
@@ -303,10 +304,10 @@ export class Effects {
       ctx.font = '900 86px "Arial Black", Impact, sans-serif';
       outlined(ctx, String(c.n), 0, 0, gradient(ctx, -70, 0, ['#fff7b0', '#ffb020', '#ff4a1e']), 8);
       ctx.font = '900 30px "Arial Black", Impact, sans-serif';
-      outlined(ctx, 'HITS', side === 0 ? 4 : -4, 38, '#ffffff', 6);
+      outlined(ctx, tr('HITS'), side === 0 ? 4 : -4, 38, '#ffffff', 6);
       if (c.n >= 5) {
         ctx.font = 'italic 900 22px "Arial Black", Impact, sans-serif';
-        const word = c.n >= 12 ? 'UNREAL!' : c.n >= 9 ? 'SAVAGE!' : c.n >= 7 ? 'BRUTAL!' : 'NICE!';
+        const word = c.n >= 12 ? tr('UNREAL!') : c.n >= 9 ? tr('SAVAGE!') : c.n >= 7 ? tr('BRUTAL!') : tr('NICE!');
         outlined(ctx, word, side === 0 ? 4 : -4, 70, '#7cf0ff', 5);
       }
       ctx.restore();
@@ -327,14 +328,14 @@ export class Effects {
       ctx.scale(pop, pop);
       if (tx.small) {
         ctx.font = 'italic 900 24px "Arial Black", Impact, sans-serif';
-        const w = ctx.measureText(tx.text).width + 30;
+        const w = ctx.measureText(tr(tx.text)).width + 30;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         const bx = side === 0 ? -14 : -w + 14;
         ctx.beginPath(); ctx.moveTo(bx, -22); ctx.lineTo(bx + w, -22); ctx.lineTo(bx + w - 12, 8); ctx.lineTo(bx - 12, 8); ctx.closePath(); ctx.fill();
-        outlined(ctx, tx.text, 0, 0, '#ffffff', 4);
+        outlined(ctx, tr(tx.text), 0, 0, '#ffffff', 4);
       } else {
         ctx.font = `italic 900 ${tx.big ? 40 : 28}px "Arial Black", Impact, sans-serif`;
-        outlined(ctx, tx.text, 0, 0, tx.color, 6);
+        outlined(ctx, tr(tx.text), 0, 0, tx.color, 6);
       }
       ctx.restore();
     }
@@ -364,9 +365,9 @@ export class Effects {
       }
       ctx.textAlign = 'center';
       ctx.font = 'italic 900 58px "Arial Black", Impact, sans-serif';
-      outlined(ctx, s.name.toUpperCase(), W / 2, by + 20, gradient(ctx, by - 20, by + 20, ['#ffffff', '#ffe066', '#ff9a1e']), 8);
+      outlined(ctx, tr(s.name).toUpperCase(), W / 2, by + 20, gradient(ctx, by - 20, by + 20, ['#ffffff', '#ffe066', '#ff9a1e']), 8);
       ctx.font = '900 20px "Arial Black", Impact, sans-serif';
-      outlined(ctx, 'SUPER  MOVE', W / 2, by - 30, '#ffffff', 4);
+      outlined(ctx, tr('SUPER  MOVE'), W / 2, by - 30, '#ffffff', 4);
       ctx.restore();
     }
     // announcer
@@ -384,7 +385,7 @@ export class Effects {
       ctx.font = `italic 900 ${size}px "Arial Black", Impact, sans-serif`;
       ctx.shadowColor = 'rgba(255,120,0,0.8)';
       ctx.shadowBlur = 30;
-      outlined(ctx, a.text, 0, 0, gradient(ctx, -size / 2, size / 2, a.text === 'K.O.' ? ['#ffffff', '#ff5a3a', '#b00010'] : ['#ffffff', '#ffe066', '#ff8a00']), 12);
+      outlined(ctx, tr(a.text, a.p), 0, 0, gradient(ctx, -size / 2, size / 2, a.text === 'K.O.' ? ['#ffffff', '#ff5a3a', '#b00010'] : ['#ffffff', '#ffe066', '#ff8a00']), 12);
       ctx.restore();
     }
     // white flash (KO, supers)
