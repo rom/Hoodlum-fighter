@@ -11,6 +11,8 @@
 // 6". Leniency (set by the assist level) allows skipping the diagonals and
 // widens the windows.
 
+import { t } from './i18n.js';
+
 export const BUTTONS = ['LP', 'HP', 'LK', 'HK', 'SP'];
 export const ACTIONS = ['up', 'down', 'left', 'right', 'LP', 'HP', 'LK', 'HK', 'SP', 'START'];
 export const BIT = { LP: 1, HP: 2, LK: 4, HK: 8, SP: 16, START: 32 };
@@ -37,7 +39,7 @@ export function keyLabel(code) {
   const m = /^Key([A-Z])$/.exec(code) || /^Digit([0-9])$/.exec(code);
   if (m) return m[1];
   const names = {
-    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Space', Enter: 'Enter', Escape: 'Esc',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: t('Space'), Enter: 'Enter', Escape: 'Esc',
     ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', AltLeft: 'L-Alt', AltRight: 'R-Alt',
     Backspace: '⌫', Tab: 'Tab', Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn',
     Backslash: '\\', Slash: '/', Period: '.', Comma: ',', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']',
@@ -65,6 +67,7 @@ export class Devices {
     window.addEventListener('blur', () => this.down.clear());
   }
   onKey(e, isDown) {
+    if (e.target && e.target.closest && e.target.closest('#lang-flags')) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') && e.code !== 'Escape' && e.code !== 'Enter') return;
     if (isDown) {
       if (!e.repeat) this.pressedQ.push(e.code);

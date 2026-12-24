@@ -19,7 +19,9 @@ import * as Camp from './campaign.js';
 import { api } from './api.js';
 import { GameAudio, announce } from './audio.js';
 import { stageForLevel, StageRenderer, drawStagePreview, LEVEL_COUNT } from './stages.js';
-import { el, $, $$, clamp, fmtInt } from './util.js';
+import { el, $, $$, clamp, fmtInt, fmtDec, relabel } from './util.js';
+import { t as tr, N_, lang, locale, onLang, pickLang, setLang } from './i18n.js';
+import { mountFlags, showFlags } from './flags.js';
 
 // --- globals ------------------------------------------------------------------------------
 
@@ -66,6 +68,7 @@ function applySettings() {
 let autoQuality = 1;
 
 function saveSettings() { Settings.save(settings); applySettings(); }
+function saveLang(code) { settings.lang = code; Settings.save(settings); }
 
 // --- audio helpers ---------------------------------------------------------------------------
 
@@ -97,7 +100,7 @@ function exitToLauncher() {
 
 /**
  * Show a screen. def: { el, music, back(), action(player, action) -> bool,
- * tick(dt), leave(), focus (element), cls }
+ * tick(dt), leave(), focus (element), cls, relabel() after a language change }
  */
 function show(def) {
   if (screen) leaveScreen(screen);
@@ -245,8 +248,9 @@ function pollPads() {
 
 // --- menu building helpers ------------------------------------------------------------------------
 
+/** label: an N_() text, or a function when it has parameters. */
 function item(label, onActivate, opt = {}) {
-  const n = el('button.item', { type: 'button', 'data-nav': true }, el('span', { text: label }), opt.val !== undefined ? el('span.val', { text: opt.val }) : null);
+  const n = el('button.item', { type: 'button', 'data-nav': true }, el('span', { text: typeof label === 'function' ? label : () => tr(label) }), opt.val !== undefined ? el('span.val', { text: opt.val }) : null);
   if (opt.small) n.classList.add('small');
   n.onActivate = onActivate;
   n.addEventListener('click', () => { setFocus(n, true); activate(n); });
@@ -256,21 +260,21 @@ function item(label, onActivate, opt = {}) {
 
 /** A setting that cycles through values with left/right. */
 function choice(label, values, get, set) {
-  const val = el('span.val');
-  const n = el('button.item.small', { type: 'button', 'data-nav': true }, el('span', { text: label }), val);
   const idx = () => Math.max(0, values.findIndex((v) => v[0] === get()));
-  const render = () => { val.textContent = '◂ ' + values[idx()][1] + ' ▸'; };
+  const val = el('span.val', { text: () => '◂ ' + tr(values[idx()][1]) + ' ▸' });
+  const n = el('button.item.small', { type: 'button', 'data-nav': true }, el('span', { text: () => tr(label) }), val);
+  const render = () => relabel(val);
   n.onAdjust = (d) => { const i = (idx() + d + values.length) % values.length; set(values[i][0]); render(); };
   n.addEventListener('click', () => { setFocus(n, true); n.onAdjust(1); sfx('menuMove', { intensity: 0.3 }); });
   n.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') setFocus(n, true); });
-  render();
   return n;
 }
 
-function slider(label, min, max, step, get, set, fmt = (v) => Math.round(v * 100) + '%') {
-  const val = el('span.val');
-  const n = el('button.item.small', { type: 'button', 'data-nav': true }, el('span', { text: label }), val);
-  const render = () => { const v = get(); const k = Math.round(((v - min) / (max - min)) * 10); val.textContent = '▮'.repeat(k) + '▯'.repeat(10 - k) + ' ' + fmt(v); };
+function slider(label, min, max, step, get, set, fmt = (v) => Math.round(v * 100) + (lang() === 'sv' ? '\u00a0%' : '%')) {
+  const show = () => { const v = get(); const k = Math.round(((v - min) / (max - min)) * 10); return '▮'.repeat(k) + '▯'.repeat(10 - k) + ' ' + fmt(v); };
+  const val = el('span.val', { text: show });
+  const n = el('button.item.small', { type: 'button', 'data-nav': true }, el('span', { text: () => tr(label) }), val);
+  const render = () => relabel(val);
   n.onAdjust = (d) => { set(clamp(Math.round((get() + d * step) / step) * step, min, max)); render(); };
   n.addEventListener('click', (e) => {
     setFocus(n, true);
@@ -278,14 +282,16 @@ function slider(label, min, max, step, get, set, fmt = (v) => Math.round(v * 100
     n.onAdjust(e.clientX > r.left + r.width / 2 ? 1 : -1);
   });
   n.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') setFocus(n, true); });
-  render();
   return n;
 }
 
-const onOff = [[true, 'On'], [false, 'Off']];
+const onOff = [[true, N_('On')], [false, N_('Off')]];
+const difficultyName = (id) => tr(Settings.DIFFICULTIES.find((d) => d.id === id)?.name || id);
+
+const word = (text) => el('span', { text });
 
 function logo() {
-  return el('div.logo', null, el('span.l1', { text: 'HOODLUM' }), el('span.l2', { text: 'FIGHTER' }), el('div.tag', { text: 'Street justice · 40 levels' }));
+  return el('div.logo', null, el('span.l1', { text: 'HOODLUM' }), el('span.l2', { text: 'FIGHTER' }), el('div.tag', { text: () => tr('Street justice · {n} levels', { n: Camp.LEVELS }) }));
 }
 
 // --- backdrop (stage behind menus) -----------------------------------------------------------------
@@ -401,7 +407,7 @@ function handleEvent(e, sc) {
       fx.event(e);
       if (e.text === 'FIGHT!') sfx('fight', { intensity: 0.9 });
       else if (e.text.startsWith('ROUND') || e.text === 'FINAL ROUND') sfx('roundBell', { intensity: 0.7 });
-      say(SAY[e.text] || e.text.replace('ROUND ', 'Round '));
+      say(SAY[e.text] || `Round ${e.p.n}`); // the announcer always speaks English
       return;
     case 'combo':
       if (!quiet) fx.event(e);
@@ -416,12 +422,12 @@ function handleEvent(e, sc) {
       return;
     case 'roundResult':
       if (quiet) return;
-      if (e.perfect) { fx.event({ t: 'announce', text: 'PERFECT!', big: true }); sfx('perfect'); say('Perfect!'); }
+      if (e.perfect) { fx.event({ t: 'announce', text: N_('PERFECT!'), big: true }); sfx('perfect'); say('Perfect!'); }
       else if (e.winner !== null && e.winner !== undefined && sc.fight.f[e.winner]) {
         const w = sc.fight.f[e.winner];
-        fx.event({ t: 'announce', text: `${w.def.name} WINS` });
+        fx.event({ t: 'announce', text: N_('{name} WINS'), p: { name: w.def.name } });
         say(`${w.def.name.toLowerCase()} wins`);
-      } else { fx.event({ t: 'announce', text: 'DRAW' }); say('Draw game'); }
+      } else { fx.event({ t: 'announce', text: N_('DRAW') }); say('Draw game'); }
       return;
     case 'matchOver':
       if (!sc.overDone) {
@@ -467,7 +473,7 @@ function frame(now) {
       if (n >= 6) acc = 0;
     }
     if (scene) {
-      const hud = { ...scene.hud, inputs: settings.inputDisplay && !scene.demo, debug: settings.hitboxes && !scene.demo };
+      const hud = { ...scene.hud, inputs: settings.inputDisplay && !scene.demo, debug: settings.hitboxes && !scene.demo, menu: !!screen };
       renderer.drawFight(scene.fight, scene.stage, fx, hud, time);
     }
   } else {
@@ -503,6 +509,7 @@ function touchWanted() {
 function updateTouch() {
   const on = touchWanted() && scene && !scene.demo && !scene.paused && !screen;
   touchEl.hidden = !on;
+  showFlags(!scene || !!screen);
   if (!on) for (const k of Object.keys(devices.touch)) devices.touch[k] = false;
   updateRotateHint();
 }
@@ -591,19 +598,19 @@ function titleScreen() {
   if (!scene || !scene.demo) startDemo();
   const run = Camp.loadRun();
   const menu = el('div.menu', null,
-    item('Arcade', () => difficultyScreen()),
-    run ? item('Continue run', () => resumeRun(run), { val: `Lv ${run.level} · ${byId(run.fighter).name}` }) : null,
-    item('Versus', () => versusMenu()),
-    item('Training', () => trainingSetup()),
-    item('Top 10', () => scoresScreen(settings.difficulty)),
-    item('Move list', () => movesScreen()),
-    item('Settings', () => settingsScreen(() => titleScreen())),
-    framed ? item('Exit to arcade', () => exitToLauncher()) : null,
+    item(N_('Arcade'), () => difficultyScreen()),
+    run ? item(N_('Continue run'), () => resumeRun(run), { val: () => tr('Lv {n}', { n: run.level }) + ` · ${byId(run.fighter).name}` }) : null,
+    item(N_('Versus'), () => versusMenu()),
+    item(N_('Training'), () => trainingSetup()),
+    item(N_('Top 10'), () => scoresScreen(settings.difficulty)),
+    item(N_('Move list'), () => movesScreen()),
+    item(N_('Settings'), () => settingsScreen(() => titleScreen())),
+    framed ? item(N_('Exit to arcade'), () => exitToLauncher()) : null,
   );
   const node = el('div', null, logo(), el('div.panel', null, menu),
-    el('div.hint', null, 'Move ', el('kbd', { text: '↑↓' }), ' · Select ', el('kbd', { text: 'Enter' }), ' / ', el('kbd', { text: keyLabel(settings.keys.p1.LP[0]) }), ' · Back ', el('kbd', { text: 'Esc' }),
-      framed ? ' · Hold Esc to leave the arcade' : ''),
-    el('div.foot', { text: `v${server.version}${server.offline ? ' · offline' : ''}` }));
+    el('div.hint', null, word(() => tr('Move')), ' ', el('kbd', { text: '↑↓' }), ' · ', word(() => tr('Select')), ' ', el('kbd', { text: 'Enter' }), ' / ', el('kbd', { text: () => keyLabel(settings.keys.p1.LP[0]) }), ' · ', word(() => tr('Back')), ' ', el('kbd', { text: 'Esc' }),
+      framed ? word(() => ' · ' + tr('Hold Esc to leave the arcade')) : ''),
+    el('div.foot', { text: () => `v${server.version}${server.offline ? ' · ' + tr('offline') : ''}` }));
   show({ el: node, cls: 'dim', music: 'title', demo: true, back: framed ? () => {} : null });
 }
 
@@ -612,12 +619,13 @@ function titleScreen() {
 function difficultyScreen() {
   const items = Settings.DIFFICULTIES.filter((d) => server.difficulties.includes(d.id)).map((d) => {
     const c = Camp.DIFF[d.id];
-    const n = item(d.name, () => characterSelect({ mode: 'arcade', difficulty: d.id, back: () => difficultyScreen(), done: (picks) => startArcade(d.id, picks[0]) }), { val: c.continues === Infinity ? '∞ continues' : `${c.continues} continues` });
-    n.onFocus = () => { desc.textContent = d.desc; };
+    const n = item(d.name, () => characterSelect({ mode: 'arcade', difficulty: d.id, back: () => difficultyScreen(), done: (picks) => startArcade(d.id, picks[0]) }), { val: () => (c.continues === Infinity ? tr('∞ continues') : tr('{n} continues', { n: c.continues })) });
+    n.onFocus = () => { shown = d; relabel(desc); };
     return n;
   });
-  const desc = el('p.muted');
-  const node = el('div.panel', null, el('h2', { text: 'Difficulty' }), el('div.menu', null, ...items), desc);
+  let shown = null;
+  const desc = el('p.muted', { text: () => (shown ? tr(shown.desc) : '') });
+  const node = el('div.panel', null, el('h2', { text: () => tr('Difficulty') }), el('div.menu', null, ...items), desc);
   const def = items.find((n, i) => Settings.DIFFICULTIES[i].id === settings.difficulty) || items[2];
   show({ el: node, cls: 'dim', back: () => titleScreen(), focus: def });
 }
@@ -631,7 +639,7 @@ function playable() {
  * o: { mode: 'arcade'|'versus'|'training', difficulty, slots: [{ label, player, cpu }], done(picks) }
  */
 function characterSelect(o) {
-  const slots = o.slots || [{ label: 'P1', player: 0 }];
+  const slots = o.slots || [{ label: N_('P1'), player: 0 }];
   const roster = playable();
   const cols = 5;
   const picks = [];
@@ -662,23 +670,23 @@ function characterSelect(o) {
   };
   const sides = [mkSide('p1'), mkSide('p2')];
   const centre = el('div.center-col', null,
-    el('h2', { text: o.mode === 'arcade' ? 'Choose your fighter' : o.mode === 'training' ? 'Training' : 'Versus' }),
+    el('h2', { text: () => (o.mode === 'arcade' ? tr('Choose your fighter') : o.mode === 'training' ? tr('Training') : tr('Versus')) }),
     grid,
-    el('div.hint', null, 'Pick with ', el('kbd', { text: 'LP' }), el('kbd', { text: 'HP' }), el('kbd', { text: 'LK' }), el('kbd', { text: 'HK' }), ' for four costumes · ', el('kbd', { text: 'Esc' }), ' back'));
+    el('div.hint', null, word(() => tr('Pick with')), ' ', el('kbd', { text: 'LP' }), el('kbd', { text: 'HP' }), el('kbd', { text: 'LK' }), el('kbd', { text: 'HK' }), ' ', word(() => tr('for four costumes')), ' · ', word(() => tr('Back')), ' ', el('kbd', { text: 'Esc' })));
   const node = el('div.select', null, sides[0].box, centre, sides[1].box);
 
   function fillSide(side, d, alt, label) {
     const s = sides[side];
     s.def = d;
-    if (!d || locked(d)) { s.name.textContent = '???'; s.nick.textContent = 'Defeat this boss in Arcade to unlock'; s.bio.textContent = ''; s.stats.replaceChildren(); s.show.def = null; return; }
+    if (!d || locked(d)) { s.name.textContent = '???'; s.nick.textContent = tr('Defeat this boss in Arcade to unlock'); s.bio.textContent = ''; s.stats.replaceChildren(); s.show.def = null; return; }
     s.show.set(d, alt, picks[side] ? 'victory' : 'idle');
     s.name.textContent = d.name;
     s.name.style.setProperty('--fx', d.fx);
-    s.nick.textContent = `${d.nick} · ${d.origin}`;
-    s.bio.textContent = d.bio;
-    s.tag.textContent = label;
+    s.nick.textContent = `${tr(d.nick)} · ${tr(d.origin)}`;
+    s.bio.textContent = tr(d.bio);
+    s.tag.textContent = tr(label);
     const st = d.stats;
-    const bars = [['Power', (st.power - 0.8) / 0.6], ['Health', (st.health - 850) / 1200], ['Speed', (st.walk - 2) / 2.5], ['Jump', (-st.jump - 14) / 5]];
+    const bars = [[tr('Power'), (st.power - 0.8) / 0.6], [tr('Health'), (st.health - 850) / 1200], [tr('Speed'), (st.walk - 2) / 2.5], [tr('Jump'), (-st.jump - 14) / 5]];
     s.stats.replaceChildren(...bars.flatMap(([k, v]) => { const i = el('i'); i.style.width = Math.round(clamp(v, 0.06, 1) * 100) + '%'; return [el('span', { text: k }), el('div.bar', null, i)]; }));
   }
 
@@ -696,7 +704,7 @@ function characterSelect(o) {
   function confirm(si, alt) {
     if (picks[si]) return;
     const d = roster[curs[si].idx];
-    if (locked(d)) { sfx('menuError'); toast('Locked: beat this boss in Arcade mode first'); return; }
+    if (locked(d)) { sfx('menuError'); toast(tr('Locked: beat this boss in Arcade mode first')); return; }
     picks[si] = { def: d, alt };
     sfx('menuSelect', { intensity: 0.8 });
     say(d.name.toLowerCase());
@@ -729,7 +737,7 @@ function characterSelect(o) {
 
   const def = {
     el: node, music: 'select', twoPlayer: simultaneous,
-    back: undo,
+    back: undo, relabel: refresh,
     action(player, a) {
       let si = simultaneous ? player : cur;
       if (simultaneous && player > 1) return true;
@@ -778,9 +786,9 @@ function arcadeVersus(run) {
   endScene();
   versusScreen({
     a: { def: me, alt: run.alt }, b: opp, boss,
-    top: `LEVEL ${run.level} / ${Camp.LEVELS}`,
-    sub: `${st.name} · ${st.district}`,
-    extra: `STR ${run.strength} · STA ${run.stamina} · RANK ${Camp.rankFor(run.xp)} · ${fmtInt(run.score)} pts`,
+    top: () => tr('LEVEL {n} / {max}', { n: run.level, max: Camp.LEVELS }),
+    sub: () => `${tr(st.name)} · ${tr(st.district)}`,
+    extra: () => tr('STR {str} · STA {sta} · RANK {rank} · {score} pts', { str: run.strength, sta: run.stamina, rank: Camp.rankFor(run.xp), score: fmtInt(run.score) }),
     next: () => arcadeFight(run),
   });
 }
@@ -790,13 +798,13 @@ function versusScreen(o) {
     const c = el('canvas');
     const sc = new Showcase(c);
     sc.set(p.def, p.alt, 'intro');
-    const box = el('div.showcase.' + cls, null, c, el('div.who', null, el('div.name', { text: p.def.name }), el('div.nick', { text: p.def.nick })));
+    const box = el('div.showcase.' + cls, null, c, el('div.who', null, el('div.name', { text: p.def.name }), el('div.nick', { text: () => tr(p.def.nick) })));
     $('.name', box).style.setProperty('--fx', p.def.fx);
     return { box, sc, facing };
   };
   const A = mk(o.a, 'slide-l', 1), B = mk(o.b, 'slide-r', -1);
   const node = el('div.versus', null, A.box, el('div.vs', { text: 'VS' }), B.box,
-    o.boss && o.boss !== 'none' ? el('div.warning', { text: o.boss === 'megaboss' ? '⚠ FINAL BOSS ⚠' : '⚠ WARNING: BOSS ⚠' }) : null,
+    o.boss && o.boss !== 'none' ? el('div.warning', { text: () => (o.boss === 'megaboss' ? tr('⚠ FINAL BOSS ⚠') : tr('⚠ WARNING: BOSS ⚠')) }) : null,
     el('div.vsinfo', null, el('div.lvl', { text: o.top || '' }), el('div.stage', { text: o.sub || '' }), o.extra ? el('div.muted', { text: o.extra }) : null));
   let gone = false;
   const go = () => { if (gone) return; gone = true; o.next(); };
@@ -822,7 +830,7 @@ function arcadeFight(run) {
     p1: { def: me, alt: run.alt, bonus: Camp.playerBonus(run), assist: Camp.DIFF[run.difficulty].assist, player: 0 },
     p2: { def: opp.def, alt: opp.alt, cpu: true, mul: { dmg: sc.dmg }, bonus: { hp: sc.hp } },
     level: run.level, difficulty: run.difficulty, cpuLevel: run.level,
-    hud: { level: run.level, score: run.score, boss: boss !== 'none' ? boss : null, tags: [`STR ${run.strength}  STA ${run.stamina}`, boss !== 'none' ? 'BOSS' : `Lv ${run.level}`] },
+    hud: { level: run.level, score: run.score, boss: boss !== 'none' ? boss : null, tags: [() => tr('STR {str}  STA {sta}', { str: run.strength, sta: run.stamina }), () => (boss !== 'none' ? tr('BOSS') : tr('Lv {n}', { n: run.level }))] },
     onOver: (res, scn) => arcadeResult(run, res, scn),
   });
 }
@@ -856,27 +864,27 @@ function arcadeResult(run, res, scn) {
 }
 
 function tallyScreen(run, br, level, unlocked, next) {
-  const lines = br.parts.map((p) => el('div.line', null, el('span', { text: p.label }), el('span', { text: fmtInt(p.score) })));
-  if (br.damageScore) lines.push(el('div.line', null, el('span', { text: 'Damage dealt' }), el('span', { text: fmtInt(br.damageScore) })));
+  const lines = br.parts.map((p) => el('div.line', null, el('span', { text: () => tr(p.label, { n: p.n }) }), el('span', { text: () => fmtInt(p.score) })));
+  if (br.damageScore) lines.push(el('div.line', null, el('span', { text: () => tr('Damage dealt') }), el('span', { text: () => fmtInt(br.damageScore) })));
   const mul = Camp.DIFF[run.difficulty].scoreMul;
-  if (mul !== 1) lines.push(el('div.line', null, el('span', { text: 'Difficulty multiplier' }), el('span', { text: '×' + mul })));
-  const total = el('div.line.total', null, el('span', { text: 'Level score' }), el('span', { text: '+' + fmtInt(br.total) }));
+  if (mul !== 1) lines.push(el('div.line', null, el('span', { text: () => tr('Difficulty multiplier') }), el('span', { text: () => '×' + fmtDec(mul) })));
+  const total = el('div.line.total', null, el('span', { text: () => tr('Level score') }), el('span', { text: () => '+' + fmtInt(br.total) }));
   lines.push(total);
   const rank = Camp.rankFor(run.xp);
   const lo = Camp.xpForRank(rank), hi = Camp.xpForRank(rank + 1);
   const bar = el('i');
-  const xpRow = el('div', null, el('div.row', null, el('b', { text: `RANK ${rank}` }), el('span.muted', { text: `+${br.xp} XP · ${fmtInt(run.xp)} / ${fmtInt(hi)}` })), el('div.xpbar', null, bar));
+  const xpRow = el('div', null, el('div.row', null, el('b', { text: () => tr('RANK {n}', { n: rank }) }), el('span.muted', { text: () => `+${br.xp} XP · ${fmtInt(run.xp)} / ${fmtInt(hi)}` })), el('div.xpbar', null, bar));
   const gains = el('div.gain', null,
-    el('div', null, el('b', { text: '+' + br.strGain }), `Strength ${run.strength}`),
-    el('div', null, el('b', { text: '+' + br.staGain }), `Stamina ${run.stamina}`),
+    el('div', null, el('b', { text: '+' + br.strGain }), word(() => tr('Strength {n}', { n: run.strength }))),
+    el('div', null, el('b', { text: '+' + br.staGain }), word(() => tr('Stamina {n}', { n: run.stamina }))),
     el('div', null, el('b', { text: '+' + br.xp }), 'XP'));
-  const cont = item(level >= Camp.LEVELS ? 'Continue' : `Next: level ${level + 1}`, next);
+  const cont = item(() => (level >= Camp.LEVELS ? tr('Continue') : tr('Next: level {n}', { n: level + 1 })), next);
   const node = el('div.panel.tally', null,
-    el('h2', { text: br.boss === 'megaboss' ? 'Overlord defeated!' : br.boss === 'boss' ? 'Boss defeated!' : `Level ${level} cleared` }),
+    el('h2', { text: () => (br.boss === 'megaboss' ? tr('Overlord defeated!') : br.boss === 'boss' ? tr('Boss defeated!') : tr('Level {n} cleared', { n: level })) }),
     ...lines, xpRow, gains,
-    br.rankUp ? el('p', { text: `★ Rank up! You are now rank ${br.rank}.` }) : null,
-    unlocked ? el('p', { text: `★ ${unlocked.name} is now playable!` }) : null,
-    el('div.line.total.in', null, el('span', { text: 'Total' }), el('span', { text: fmtInt(run.score) })),
+    br.rankUp ? el('p', { text: () => tr('★ Rank up! You are now rank {n}.', { n: br.rank }) }) : null,
+    unlocked ? el('p', { text: () => tr('★ {name} is now playable!', { name: unlocked.name }) }) : null,
+    el('div.line.total.in', null, el('span', { text: () => tr('Total') }), el('span', { text: () => fmtInt(run.score) })),
     el('div.menu', null, cont));
   show({ el: node, cls: 'dim', back: next, focus: cont });
   lines.forEach((l, i) => later(() => { l.classList.add('in'); sfx('xpTick', { intensity: 0.3, pitch: 1 + i * 0.05 }); }, 250 + i * 220));
@@ -889,11 +897,11 @@ function continueScreen(run) {
   if (left <= 0) { gameOver(run); return; }
   let n = 10;
   const count = el('div.vs', { text: String(n) });
-  const yes = item('Continue', () => { run.continuesUsed++; Camp.saveRun(run); sfx('coin'); arcadeVersus(run); });
-  const no = item('Give up', () => gameOver(run));
-  const node = el('div.panel', null, el('h2', { text: 'Continue?' }), count,
-    el('p', { text: left === Infinity ? 'Unlimited continues' : `${left} continue${left === 1 ? '' : 's'} left` }),
-    el('p.muted', { text: `Level ${run.level} · ${fmtInt(run.score)} points` }),
+  const yes = item(N_('Continue'), () => { run.continuesUsed++; Camp.saveRun(run); sfx('coin'); arcadeVersus(run); });
+  const no = item(N_('Give up'), () => gameOver(run));
+  const node = el('div.panel', null, el('h2', { text: () => tr('Continue?') }), count,
+    el('p', { text: () => (left === Infinity ? tr('Unlimited continues') : left === 1 ? tr('1 continue left') : tr('{n} continues left', { n: left })) }),
+    el('p.muted', { text: () => tr('Level {n} · {score} points', { n: run.level, score: fmtInt(run.score) }) }),
     el('div.menu', null, yes, no));
   show({ el: node, cls: 'dim', music: 'gameover', back: () => gameOver(run), focus: yes });
   const tickDown = () => {
@@ -907,8 +915,8 @@ function continueScreen(run) {
 
 function gameOver(run) {
   Camp.clearRun();
-  const node = el('div', null, el('h2', { text: 'Game over' }), el('p', { text: `${byId(run.fighter).name} fell at level ${run.level}.` }),
-    el('p', { text: `${fmtInt(run.score)} points` }));
+  const node = el('div', null, el('h2', { text: () => tr('Game over') }), el('p', { text: () => tr('{name} fell at level {n}.', { name: byId(run.fighter).name, n: run.level }) }),
+    el('p', { text: () => tr('{score} points', { score: fmtInt(run.score) }) }));
   show({ el: node, cls: 'dim', music: 'gameover', back: () => nameEntry(run, false) });
   say('Game over');
   later(() => nameEntry(run, false), 3000);
@@ -924,13 +932,13 @@ function endingScreen(run) {
   const node = el('div.select', null,
     el('div.showcase', null, c),
     el('div.panel.credits', null,
-      el('h2', { text: 'King of the Streets' }),
-      el('p', { text: `${me.name} has beaten all 40 levels and the Overlord himself.` }),
-      el('p', { text: 'The city wakes up to a new name on every wall.' }),
-      el('p.muted', { text: `Rank ${Camp.rankFor(run.xp)} · Strength ${run.strength} · Stamina ${run.stamina}` }),
-      el('p.muted', { text: `Continues used: ${run.continuesUsed} · Max combo: ${run.maxCombo} · Perfects: ${run.perfects}` }),
-      el('h3', { text: fmtInt(run.score) + ' points' }),
-      el('div.menu', null, item('Enter your name', () => nameEntry(run, true)))),
+      el('h2', { text: () => tr('King of the Streets') }),
+      el('p', { text: () => tr('{name} has beaten all {n} levels and the Overlord himself.', { name: me.name, n: Camp.LEVELS }) }),
+      el('p', { text: () => tr('The city wakes up to a new name on every wall.') }),
+      el('p.muted', { text: () => tr('Rank {rank} · Strength {str} · Stamina {sta}', { rank: Camp.rankFor(run.xp), str: run.strength, sta: run.stamina }) }),
+      el('p.muted', { text: () => tr('Continues used: {used} · Max combo: {combo} · Perfects: {perfects}', { used: run.continuesUsed, combo: run.maxCombo, perfects: run.perfects }) }),
+      el('h3', { text: () => tr('{score} points', { score: fmtInt(run.score) }) }),
+      el('div.menu', null, item(N_('Enter your name'), () => nameEntry(run, true)))),
     el('div'));
   profile.cleared[run.difficulty] = true;
   Camp.saveProfile(profile);
@@ -941,7 +949,7 @@ function endingScreen(run) {
 function nameEntry(run, cleared) {
   if (!run.score) { scoresScreen(run.difficulty); return; }
   const max = server.maxNameLength || 12;
-  const input = el('input.nameinput', { type: 'text', maxlength: String(max), autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your name' });
+  const input = el('input.nameinput', { type: 'text', maxlength: String(max), autocomplete: 'off', spellcheck: 'false', 'aria-label': () => tr('Your name') });
   input.value = settings.name || '';
   const letters = el('div.letters');
   const add = (ch) => { if (input.value.length < max) input.value += ch; };
@@ -974,14 +982,14 @@ function nameEntry(run, cleared) {
       try {
         const r = await api.submit({ token: run.token, name, score: run.score, level: run.level, fighter: run.fighter, maxCombo: run.maxCombo, difficulty: run.difficulty, cleared: !!cleared });
         rank = r.rank || 0;
-        if (rank) toast(`Rank #${rank} in the Top 10!`); else toast('Score saved — not in the Top 10 this time');
-      } catch (e) { toast('Could not submit the score: ' + e.message, 4000); }
-    } else toast('Offline: the score was kept on this device only', 4000);
+        if (rank) toast(tr('Rank #{n} in the Top 10!', { n: rank })); else toast(tr('Score saved — not in the Top 10 this time'));
+      } catch (e) { toast(tr('Could not submit the score: {error}', { error: tr(e.message) }), 4000); }
+    } else toast(tr('Offline: the score was kept on this device only'), 4000);
     scoresScreen(run.difficulty, rank);
   }
-  const node = el('div.panel', null, el('h2', { text: 'Enter your name' }),
-    el('p', { text: `${fmtInt(run.score)} points · level ${run.level} · ${Settings.DIFFICULTIES.find((d) => d.id === run.difficulty)?.name || run.difficulty}` }),
-    input, letters, el('div.hint', { text: 'Type with the keyboard or pick letters, then OK' }));
+  const node = el('div.panel', null, el('h2', { text: () => tr('Enter your name') }),
+    el('p', { text: () => tr('{score} points · level {n}', { score: fmtInt(run.score), n: run.level }) + ` · ${difficultyName(run.difficulty)}` }),
+    input, letters, el('div.hint', { text: () => tr('Type with the keyboard or pick letters, then OK') }));
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
   show({ el: node, cls: 'dim', music: 'hiscore', back: () => submit(), focus: ok });
   if (!coarse.matches) setTimeout(() => input.focus(), 50);
@@ -993,32 +1001,32 @@ function scoresScreen(difficulty = 'all', highlight = 0) {
   const tabsIds = ['all', ...server.difficulties];
   let curD = tabsIds.includes(difficulty) ? difficulty : 'all';
   const tabs = tabsIds.map((d) => {
-    const t = el('button.tab', { type: 'button', 'data-nav': true, text: d === 'all' ? 'All' : (Settings.DIFFICULTIES.find((x) => x.id === d)?.name || d) });
+    const t = el('button.tab', { type: 'button', 'data-nav': true, text: () => (d === 'all' ? tr('All') : difficultyName(d)) });
     t.onActivate = () => load(d, 0);
     t.addEventListener('click', () => { setFocus(t, true); load(d, 0); });
     t.dataset.d = d;
     return t;
   });
   const body = el('div');
-  const back = item('Back', () => titleScreen(), { small: true });
-  const node = el('div.panel', null, el('h2', { text: 'Top 10' }), el('div.tabs', null, ...tabs), body, el('div.menu', null, back));
+  const back = item(N_('Back'), () => titleScreen(), { small: true });
+  const node = el('div.panel', null, el('h2', { text: () => tr('Top 10') }), el('div.tabs', null, ...tabs), body, el('div.menu', null, back));
   async function load(d, hl) {
     curD = d;
     tabs.forEach((t) => t.classList.toggle('active', t.dataset.d === d));
-    body.replaceChildren(el('p.muted', { text: 'Loading…' }));
+    body.replaceChildren(el('p.muted', { text: () => tr('Loading…') }));
     let entries = [];
-    try { const r = await api.scores(d); entries = r.entries || []; } catch { body.replaceChildren(el('p.muted', { text: 'The score server is not reachable.' })); return; }
+    try { const r = await api.scores(d); entries = r.entries || []; } catch { body.replaceChildren(el('p.muted', { text: () => tr('The score server is not reachable.') })); return; }
     if (curD !== d) return;
-    if (!entries.length) { body.replaceChildren(el('p.muted', { text: 'No scores yet. Be the first!' })); return; }
+    if (!entries.length) { body.replaceChildren(el('p.muted', { text: () => tr('No scores yet. Be the first!') })); return; }
     const rows = entries.map((e, i) => {
-      const tr = el('tr', null, el('td.num', { text: String(i + 1) }), el('td', { text: e.name }), el('td', { text: e.fighter ? byId(e.fighter).name : '' }),
-        el('td.num', { text: e.level >= 40 && e.cleared ? '★40' : String(e.level || '') }), d === 'all' ? el('td', { text: Settings.DIFFICULTIES.find((x) => x.id === e.difficulty)?.name || e.difficulty }) : null,
-        el('td.num', { text: fmtInt(e.score) }), el('td.muted', { text: e.date ? new Date(e.date).toLocaleDateString() : '' }));
-      if (hl && i + 1 === hl) tr.classList.add('me');
-      return tr;
+      const row = el('tr', null, el('td.num', { text: String(i + 1) }), el('td', { text: e.name }), el('td', { text: e.fighter ? byId(e.fighter).name : '' }),
+        el('td.num', { text: e.level >= 40 && e.cleared ? '★40' : String(e.level || '') }), d === 'all' ? el('td', { text: () => difficultyName(e.difficulty) }) : null,
+        el('td.num', { text: () => fmtInt(e.score) }), el('td.muted', { text: () => (e.date ? new Date(e.date).toLocaleDateString(locale()) : '') }));
+      if (hl && i + 1 === hl) row.classList.add('me');
+      return row;
     });
-    body.replaceChildren(el('table.scores', null, el('thead', null, el('tr', null, el('th', { text: '#' }), el('th', { text: 'Name' }), el('th', { text: 'Fighter' }), el('th', { text: 'Lv' }),
-      d === 'all' ? el('th', { text: 'Difficulty' }) : null, el('th', { text: 'Score' }), el('th', { text: 'Date' }))), el('tbody', null, ...rows)));
+    body.replaceChildren(el('table.scores', null, el('thead', null, el('tr', null, el('th', { text: '#' }), el('th', { text: () => tr('Name') }), el('th', { text: () => tr('Fighter') }), el('th', { text: () => tr('Lv') }),
+      d === 'all' ? el('th', { text: () => tr('Difficulty') }) : null, el('th', { text: () => tr('Score') }), el('th', { text: () => tr('Date') }))), el('tbody', null, ...rows)));
   }
   show({ el: node, cls: 'dim', music: highlight ? 'hiscore' : null, back: () => titleScreen(), focus: tabs[tabsIds.indexOf(curD)] });
   load(curD, highlight);
@@ -1027,17 +1035,17 @@ function scoresScreen(difficulty = 'all', highlight = 0) {
 // --- versus and training ---------------------------------------------------------------------------
 
 function versusMenu() {
-  const node = el('div.panel', null, el('h2', { text: 'Versus' }), el('div.menu', null,
-    item('Player vs CPU', () => versusSetup(false)),
-    item('Player 1 vs Player 2', () => versusSetup(true)),
-    item('CPU vs CPU (watch)', () => versusSetup('watch')),
-    item('Back', () => titleScreen(), { small: true })),
-  el('p.muted', { text: 'Two players share the keyboard (see Settings → Controls) or use two gamepads.' }));
+  const node = el('div.panel', null, el('h2', { text: () => tr('Versus') }), el('div.menu', null,
+    item(N_('Player vs CPU'), () => versusSetup(false)),
+    item(N_('Player 1 vs Player 2'), () => versusSetup(true)),
+    item(N_('CPU vs CPU (watch)'), () => versusSetup('watch')),
+    item(N_('Back'), () => titleScreen(), { small: true })),
+  el('p.muted', { text: () => tr('Two players share the keyboard (see Settings → Controls) or use two gamepads.') }));
   show({ el: node, cls: 'dim', back: () => titleScreen() });
 }
 
 function versusSetup(pvp) {
-  const slots = pvp === true ? [{ label: 'P1', player: 0 }, { label: 'P2', player: 1 }] : [{ label: pvp === 'watch' ? 'CPU 1' : 'P1', player: 0 }, { label: 'CPU', player: 0 }];
+  const slots = pvp === true ? [{ label: N_('P1'), player: 0 }, { label: N_('P2'), player: 1 }] : [{ label: pvp === 'watch' ? N_('CPU 1') : N_('P1'), player: 0 }, { label: N_('CPU'), player: 0 }];
   characterSelect({
     mode: 'versus', slots, back: () => versusMenu(),
     done: (picks) => stageSelect((level) => versusFight(pvp, picks, level), () => versusSetup(pvp)),
@@ -1052,27 +1060,34 @@ function versusFight(pvp, picks, level) {
     p1: { def: picks[0].def, alt: picks[0].alt, cpu: watch, player: 0 },
     p2: { def: picks[1].def, alt: picks[1].alt === picks[0].alt && picks[1].def === picks[0].def ? (picks[0].alt + 1) % 4 : picks[1].alt, cpu: pvp !== true, player: 1 },
     level, difficulty: settings.difficulty, cpuLevel: 20,
-    hud: { tags: [pvp === true ? 'P1' : watch ? 'CPU' : 'P1', pvp === true ? 'P2' : 'CPU'] },
+    hud: { tags: [() => (watch ? tr('CPU') : tr('P1')), () => (pvp === true ? tr('P2') : tr('CPU'))] },
     onOver: (res, sc) => {
       const w = sc.fight.f[res.winner];
       setTimeout(() => {
         if (scene !== sc) return;
         sc.paused = true;
-        const node = el('div.panel', null, el('h2', { text: `${w.def.name} wins` }), el('p', { text: `${res.wins[0]} – ${res.wins[1]}` }),
+        const node = el('div.panel', null, el('h2', { text: () => tr('{name} wins', { name: w.def.name }) }), el('p', { text: `${res.wins[0]} – ${res.wins[1]}` }),
           el('div.menu', null,
-            item('Rematch', () => versusFight(pvp, picks, level)),
-            item('Change fighters', () => { endScene(); versusSetup(pvp); }),
-            item('Main menu', () => { endScene(); titleScreen(); })));
+            item(N_('Rematch'), () => versusFight(pvp, picks, level)),
+            item(N_('Change fighters'), () => { endScene(); versusSetup(pvp); }),
+            item(N_('Main menu'), () => { endScene(); titleScreen(); })));
         show({ el: node, cls: 'dim', back: () => { endScene(); titleScreen(); } });
       }, 1200);
     },
   });
 }
 
+const TIMES = { night: N_('night'), dusk: N_('dusk'), dawn: N_('dawn'), day: N_('day'), storm: N_('storm') };
+const WEATHER = { clear: '', rain: N_('rain'), fog: N_('fog'), snow: N_('snow'), heat: N_('heat'), storm: N_('storm') };
+
 function stageSelect(done, back) {
   const prev = el('canvas');
-  const name = el('h3'), info = el('p.muted');
   let sel = 1;
+  const name = el('h3', { text: () => tr(stageForLevel(sel).name) });
+  const info = el('p.muted', { text: () => {
+    const st = stageForLevel(sel);
+    return [tr(st.district), tr(TIMES[st.timeOfDay]), tr(WEATHER[st.weather])].filter(Boolean).join(' · ');
+  } });
   const draw = (t) => {
     const w = prev.clientWidth, h = prev.clientHeight;
     if (!w) return;
@@ -1085,28 +1100,28 @@ function stageSelect(done, back) {
   const buttons = [];
   for (let n = 1; n <= LEVEL_COUNT; n++) {
     const st = stageForLevel(n);
-    const b = el('button', { type: 'button', 'data-nav': true }, el('span', { text: `${n}. ${st.name}` }));
-    b.onFocus = () => { sel = n; name.textContent = st.name; info.textContent = `${st.district} · ${st.timeOfDay}${st.weather && st.weather !== 'clear' ? ' · ' + st.weather : ''}`; };
+    const b = el('button', { type: 'button', 'data-nav': true }, el('span', { text: () => `${n}. ${tr(st.name)}` }));
+    b.onFocus = () => { sel = n; relabel(name); relabel(info); };
     b.onActivate = () => done(n);
     b.addEventListener('click', () => { setFocus(b, true); done(n); });
     buttons.push(b);
   }
-  const rnd = item('Random stage', () => done(1 + ((Math.random() * LEVEL_COUNT) | 0)), { small: true });
+  const rnd = item(N_('Random stage'), () => done(1 + ((Math.random() * LEVEL_COUNT) | 0)), { small: true });
   prev.classList.add('stage-preview');
-  const node = el('div.panel', null, el('h2', { text: 'Choose a stage' }), name, info, prev, el('div.stages.list', null, ...buttons), el('div.menu', null, rnd));
+  const node = el('div.panel', null, el('h2', { text: () => tr('Choose a stage') }), name, info, prev, el('div.stages.list', null, ...buttons), el('div.menu', null, rnd));
   show({ el: node, cls: 'dim', back, focus: buttons[0], tick: (dt, t) => draw(t) });
 }
 
 function trainingSetup() {
   characterSelect({
-    mode: 'training', slots: [{ label: 'You', player: 0 }, { label: 'Dummy', player: 0 }], back: () => titleScreen(),
+    mode: 'training', slots: [{ label: N_('You'), player: 0 }, { label: N_('Dummy'), player: 0 }], back: () => titleScreen(),
     done: (picks) => {
       hideScreen();
       const lvl = 1 + ((Math.random() * LEVEL_COUNT) | 0);
       startScene({
         p1: { def: picks[0].def, alt: picks[0].alt, player: 0 },
         p2: { def: picks[1].def, alt: picks[1].alt === picks[0].alt && picks[0].def === picks[1].def ? 1 : picks[1].alt, dummy: true },
-        level: lvl, training: true, roundsToWin: 99, roundTime: 0, hud: { training: true, tags: ['', 'DUMMY'] },
+        level: lvl, training: true, roundsToWin: 99, roundTime: 0, hud: { training: true, tags: [null, () => tr('DUMMY')] },
       });
     },
   });
@@ -1116,27 +1131,27 @@ function trainingSetup() {
 
 function pauseScreen() {
   const sc = scene;
-  const items = [item('Resume', () => resumeFight())];
+  const items = [item(N_('Resume'), () => resumeFight())];
   if (sc.training) {
-    items.push(choice('Dummy', [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['blockLow', 'Block low'], ['cpu', 'CPU (fights back)']],
+    items.push(choice(N_('Dummy'), [['stand', N_('Stand')], ['crouch', N_('Crouch')], ['jump', N_('Jump')], ['block', N_('Block')], ['blockLow', N_('Block low')], ['cpu', N_('CPU (fights back)')]],
       () => sc.dummy, (v) => {
         sc.dummy = v;
         const f2 = sc.fight.f[1];
         if (v === 'cpu') { const c = new CpuController(settings.difficulty, 10); sc.cpus = [{ c, me: f2, opp: sc.fight.f[0] }]; f2.ctrl = () => c.read(); }
         else { sc.cpus = []; f2.ctrl = () => dummyPad(scene, f2, sc.fight.f[0]); }
       }));
-    items.push(choice('Super meter', onOff, () => sc.fight.trainingMeter, (v) => { sc.fight.trainingMeter = v; }));
-    items.push(choice('Input display', onOff, () => settings.inputDisplay, (v) => { settings.inputDisplay = v; Settings.save(settings); }));
-    items.push(choice('Hitboxes', onOff, () => settings.hitboxes, (v) => { settings.hitboxes = v; Settings.save(settings); }));
-    items.push(item('Reset positions', () => { sc.fight.round = 0; sc.fight.wins = [0, 0]; sc.fight.startRound(); resumeFight(); }));
+    items.push(choice(N_('Super meter'), onOff, () => sc.fight.trainingMeter, (v) => { sc.fight.trainingMeter = v; }));
+    items.push(choice(N_('Input display'), onOff, () => settings.inputDisplay, (v) => { settings.inputDisplay = v; Settings.save(settings); }));
+    items.push(choice(N_('Hitboxes'), onOff, () => settings.hitboxes, (v) => { settings.hitboxes = v; Settings.save(settings); }));
+    items.push(item(N_('Reset positions'), () => { sc.fight.round = 0; sc.fight.wins = [0, 0]; sc.fight.startRound(); resumeFight(); }));
   }
-  items.push(item('Move list', () => movesScreen(sc.fight.f[0].def.id, () => show(pauseScreen()))));
-  items.push(item('Settings', () => settingsScreen(() => show(pauseScreen()))));
+  items.push(item(N_('Move list'), () => movesScreen(sc.fight.f[0].def.id, () => show(pauseScreen()))));
+  items.push(item(N_('Settings'), () => settingsScreen(() => show(pauseScreen()))));
   const arcade = scene.o.onOver && scene.hud.level;
-  items.push(item(arcade ? 'Quit run (progress is saved)' : 'Quit to menu', () => { endScene(); titleScreen(); }));
-  if (framed) items.push(item('Exit to arcade', () => exitToLauncher()));
-  const node = el('div.panel', null, el('h2', { text: 'Paused' }), el('div.menu', null, ...items),
-    el('div.hint', { text: `${sc.fight.f[0].def.name} vs ${sc.fight.f[1].def.name}` }));
+  items.push(item(arcade ? N_('Quit run (progress is saved)') : N_('Quit to menu'), () => { endScene(); titleScreen(); }));
+  if (framed) items.push(item(N_('Exit to arcade'), () => exitToLauncher()));
+  const node = el('div.panel', null, el('h2', { text: () => tr('Paused') }), el('div.menu', null, ...items),
+    el('div.hint', { text: () => tr('{a} vs {b}', { a: sc.fight.f[0].def.name, b: sc.fight.f[1].def.name }) }));
   return { el: node, cls: 'dim', back: () => resumeFight() };
 }
 
@@ -1151,32 +1166,32 @@ function movesScreen(id = null, back = () => titleScreen()) {
   const body = el('div');
   const render = () => {
     const d = roster[i];
-    head.replaceChildren(el('span', { text: `◂ ${d.name} ▸` }), el('span.val', { text: `${d.nick} · ${d.origin}` }));
-    const rows = d.specials.map((s, k) => el('tr', null, el('td.m', { text: `${MOTION_TEXT[s.motion] || s.motion} + ${btnText(s.btn)}` }), el('td', { text: s.name + (s.air ? ' (in the air)' : '') }),
+    head.replaceChildren(el('span', { text: `◂ ${d.name} ▸` }), el('span.val', { text: `${tr(d.nick)} · ${tr(d.origin)}` }));
+    const rows = d.specials.map((s, k) => el('tr', null, el('td.m', { text: `${tr(MOTION_TEXT[s.motion] || s.motion)} + ${btnText(s.btn)}` }), el('td', { text: s.air ? tr('{move} (in the air)', { move: tr(s.name) }) : tr(s.name) }),
       el('td.muted', { text: k < 3 ? ['SP', '→ + SP', '← + SP'][k] : '' })));
-    if (d.super) rows.push(el('tr.super', null, el('td.m', { text: `${MOTION_TEXT[d.super.motion]} + ${btnText(d.super.btn)}` }), el('td', { text: `${d.super.name} — SUPER (1 bar)` }), el('td.muted', { text: '↓ + SP' })));
+    if (d.super) rows.push(el('tr.super', null, el('td.m', { text: `${MOTION_TEXT[d.super.motion]} + ${btnText(d.super.btn)}` }), el('td', { text: tr('{move} — SUPER (1 bar)', { move: tr(d.super.name) }) }), el('td.muted', { text: '↓ + SP' })));
     const basics = [
-      ['→ →  /  ← ←', 'Dash forward / back (uses stamina)'], ['hold ←  /  ↙', 'Guard high / low'], ['→ or ← + HP (close)', 'Throw — press HP when grabbed to break it'],
-      ['LP → HP, LK → HK', 'Chain light attacks into heavy ones; cancel normals into specials'], ['Specials', 'Cost a little stamina; L and H versions differ in speed and power'],
-      ['SP button', 'Assist: special moves without the motion (third column)'],
+      ['→ →  /  ← ←', tr('Dash forward / back (uses stamina)')], [tr('hold ←  /  ↙'), tr('Guard high / low')], [tr('→ or ← + HP (close)'), tr('Throw — press HP when grabbed to break it')],
+      ['LP → HP, LK → HK', tr('Chain light attacks into heavy ones; cancel normals into specials')], [tr('Specials'), tr('Cost a little stamina; L and H versions differ in speed and power')],
+      [tr('SP button'), tr('Assist: special moves without the motion (third column)')],
     ];
-    body.replaceChildren(el('table', null, el('tbody', null, ...rows)), el('h3', { text: 'Basics' }), el('table', null, el('tbody', null, ...basics.map(([a, b]) => el('tr', null, el('td.m', { text: a }), el('td', { text: b }))))));
+    body.replaceChildren(el('table', null, el('tbody', null, ...rows)), el('h3', { text: () => tr('Basics') }), el('table', null, el('tbody', null, ...basics.map(([a, b]) => el('tr', null, el('td.m', { text: a }), el('td', { text: b }))))));
   };
   head.onAdjust = (d) => { i = (i + d + roster.length) % roster.length; render(); };
   head.onActivate = () => head.onAdjust(1);
   head.addEventListener('click', (e) => { const r = head.getBoundingClientRect(); head.onAdjust(e.clientX < r.left + r.width / 3 ? -1 : 1); });
-  const node = el('div.panel.moves', null, el('h2', { text: 'Move list' }), head, body, el('p.muted', { text: 'Motions are shown for a fighter facing right. ↓↘→ is a quarter circle forward; [←] → means hold back, then forward.' }),
-    el('div.menu', null, item('Back', back, { small: true })));
+  const node = el('div.panel.moves', null, el('h2', { text: () => tr('Move list') }), head, body, el('p.muted', { text: () => tr('Motions are shown for a fighter facing right. ↓↘→ is a quarter circle forward; [←] → means hold back, then forward.') }),
+    el('div.menu', null, item(N_('Back'), back, { small: true })));
   render();
-  show({ el: node, cls: 'dim', back, focus: head });
+  show({ el: node, cls: 'dim', back, focus: head, relabel: render });
 }
 
 // --- settings ------------------------------------------------------------------------------------------
 
 function settingsScreen(back, tab = 'game') {
-  const tabNames = [['game', 'Game'], ['controls', 'Controls'], ['audio', 'Audio'], ['video', 'Video']];
+  const tabNames = [['game', N_('Game')], ['controls', N_('Controls')], ['audio', N_('Audio')], ['video', N_('Video')]];
   const tabs = tabNames.map(([id, label]) => {
-    const t = el('button.tab', { type: 'button', 'data-nav': true, text: label });
+    const t = el('button.tab', { type: 'button', 'data-nav': true, text: () => tr(label) });
     if (id === tab) t.classList.add('active');
     t.onActivate = () => settingsScreen(back, id);
     t.addEventListener('click', () => settingsScreen(back, id));
@@ -1187,41 +1202,42 @@ function settingsScreen(back, tab = 'game') {
   let content = [];
   if (tab === 'game') {
     content = [
-      choice('Default difficulty', Settings.DIFFICULTIES.map((d) => [d.id, d.name]), get('difficulty'), set('difficulty')),
-      choice('Rounds to win', [[1, '1'], [2, '2'], [3, '3']], get('roundsToWin'), set('roundsToWin')),
-      choice('Round time', [[30, '30 s'], [60, '60 s'], [99, '99 s'], [0, '∞']], get('roundTime'), set('roundTime')),
-      choice('Input assist', [[0, 'Off (strict)'], [1, 'Lenient'], [2, 'Very lenient']], get('assist'), set('assist')),
-      choice('Input display', onOff, get('inputDisplay'), set('inputDisplay')),
-      choice('Show hitboxes', onOff, get('hitboxes'), set('hitboxes')),
-      item('Reset progress (unlocks, saved run)', () => { if (confirmTwice('reset')) { Camp.clearRun(); profile = { unlocked: [], best: {}, cleared: {} }; Camp.saveProfile(profile); toast('Progress reset'); } }, { small: true }),
+      choice('Language · Språk', [['en', 'English'], ['sv', 'Svenska']], lang, (v) => { saveLang(v); setLang(v); }),
+      choice(N_('Default difficulty'), Settings.DIFFICULTIES.map((d) => [d.id, d.name]), get('difficulty'), set('difficulty')),
+      choice(N_('Rounds to win'), [[1, '1'], [2, '2'], [3, '3']], get('roundsToWin'), set('roundsToWin')),
+      choice(N_('Round time'), [[30, '30 s'], [60, '60 s'], [99, '99 s'], [0, '∞']], get('roundTime'), set('roundTime')),
+      choice(N_('Input assist'), [[0, N_('Off (strict)')], [1, N_('Lenient')], [2, N_('Very lenient')]], get('assist'), set('assist')),
+      choice(N_('Input display'), onOff, get('inputDisplay'), set('inputDisplay')),
+      choice(N_('Show hitboxes'), onOff, get('hitboxes'), set('hitboxes')),
+      item(N_('Reset progress (unlocks, saved run)'), () => { if (confirmTwice('reset')) { Camp.clearRun(); profile = { unlocked: [], best: {}, cleared: {} }; Camp.saveProfile(profile); toast(tr('Progress reset')); } }, { small: true }),
     ];
   } else if (tab === 'controls') {
-    content = [keyTable(), choice('Touch controls', [['auto', 'Auto'], ['on', 'Always'], ['off', 'Off']], get('touch'), set('touch')),
-      slider('Touch button size', 0.7, 1.6, 0.1, get('touchSize'), set('touchSize'), (v) => '×' + v.toFixed(1)),
-      item('Reset keys to defaults', () => { settings.keys = structuredClone(DEFAULT_KEYS); saveSettings(); settingsScreen(back, 'controls'); toast('Keys reset'); }, { small: true }),
-      el('p.muted', { text: 'Gamepads work out of the box: A/B/X/Y = LK/HK/LP/HP, shoulders = SP, Start = pause.' })];
+    content = [keyTable(), choice(N_('Touch controls'), [['auto', N_('Auto')], ['on', N_('Always')], ['off', N_('Off')]], get('touch'), set('touch')),
+      slider(N_('Touch button size'), 0.7, 1.6, 0.1, get('touchSize'), set('touchSize'), (v) => '×' + fmtDec(v.toFixed(1))),
+      item(N_('Reset keys to defaults'), () => { settings.keys = structuredClone(DEFAULT_KEYS); saveSettings(); settingsScreen(back, 'controls'); toast(tr('Keys reset')); }, { small: true }),
+      el('p.muted', { text: () => tr('Gamepads work out of the box: A/B/X/Y = LK/HK/LP/HP, shoulders = SP, Start = pause.') })];
   } else if (tab === 'audio') {
     content = [
-      choice('Music', onOff, get('music'), set('music')),
-      choice('Sound effects', onOff, get('sfx'), set('sfx')),
-      choice('Announcer voice', onOff, get('announcer'), set('announcer')),
-      slider('Master volume', 0, 1, 0.1, get('volMaster'), set('volMaster')),
-      slider('Music volume', 0, 1, 0.1, get('volMusic'), set('volMusic')),
-      slider('Effects volume', 0, 1, 0.1, get('volSfx'), set('volSfx')),
+      choice(N_('Music'), onOff, get('music'), set('music')),
+      choice(N_('Sound effects'), onOff, get('sfx'), set('sfx')),
+      choice(N_('Announcer voice'), onOff, get('announcer'), set('announcer')),
+      slider(N_('Master volume'), 0, 1, 0.1, get('volMaster'), set('volMaster')),
+      slider(N_('Music volume'), 0, 1, 0.1, get('volMusic'), set('volMusic')),
+      slider(N_('Effects volume'), 0, 1, 0.1, get('volSfx'), set('volSfx')),
     ];
   } else {
-    const accents = [['', 'Theme'], ['#ff3fa4', 'Pink'], ['#29c4ff', 'Cyan'], ['#ffd23f', 'Gold'], ['#7cff5f', 'Lime'], ['#ff3040', 'Red'], ['#b06cff', 'Violet'], ['#ff8a3c', 'Orange'], ['#ffffff', 'White']];
+    const accents = [['', N_('Theme')], ['#ff3fa4', N_('Pink')], ['#29c4ff', N_('Cyan')], ['#ffd23f', N_('Gold')], ['#7cff5f', N_('Lime')], ['#ff3040', N_('Red')], ['#b06cff', N_('Violet')], ['#ff8a3c', N_('Orange')], ['#ffffff', N_('White')]];
     content = [
-      choice('Theme', Object.entries(Settings.THEMES).map(([k, t]) => [k, t.name]), get('theme'), set('theme')),
-      choice('Accent colour', accents, get('accent'), set('accent')),
-      choice('Render quality', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], get('quality'), set('quality')),
-      slider('Particles', 0.3, 1, 0.1, get('effects'), set('effects')),
-      choice('Screen shake', onOff, get('shake'), set('shake')),
-      choice('Show FPS', onOff, get('fps'), set('fps')),
+      choice(N_('Theme'), Object.entries(Settings.THEMES).map(([k, t]) => [k, t.name]), get('theme'), set('theme')),
+      choice(N_('Accent colour'), accents, get('accent'), set('accent')),
+      choice(N_('Render quality'), [['auto', N_('Auto')], ['high', N_('High')], ['medium', N_('Medium')], ['low', N_('Low')]], get('quality'), set('quality')),
+      slider(N_('Particles'), 0.3, 1, 0.1, get('effects'), set('effects')),
+      choice(N_('Screen shake'), onOff, get('shake'), set('shake')),
+      choice(N_('Show FPS'), onOff, get('fps'), set('fps')),
     ];
   }
-  const done = item('Back', back, { small: true });
-  const node = el('div.panel.settings', null, el('h2', { text: 'Settings' }), el('div.tabs', null, ...tabs), el('div.menu', null, ...content, done));
+  const done = item(N_('Back'), back, { small: true });
+  const node = el('div.panel.settings', null, el('h2', { text: () => tr('Settings') }), el('div.tabs', null, ...tabs), el('div.menu', null, ...content, done));
   show({ el: node, cls: 'dim', back, focus: tabs[tabNames.findIndex((t) => t[0] === tab)] });
 }
 
@@ -1230,26 +1246,27 @@ function confirmTwice(k) {
   const now = Date.now();
   if (confirmState.k === k && now - confirmState.t < 3000) { confirmState.k = null; return true; }
   confirmState = { k, t: now };
-  toast('Press again to confirm');
+  toast(tr('Press again to confirm'));
   return false;
 }
 
 function keyTable() {
-  const labels = { up: 'Up', down: 'Down', left: 'Left', right: 'Right', LP: 'Light punch', HP: 'Heavy punch', LK: 'Light kick', HK: 'Heavy kick', SP: 'Special assist', START: 'Start / pause' };
+  const labels = { up: N_('Up'), down: N_('Down'), left: N_('Left'), right: N_('Right'), LP: N_('Light punch'), HP: N_('Heavy punch'), LK: N_('Light kick'), HK: N_('Heavy kick'), SP: N_('Special assist'), START: N_('Start / pause') };
   let p = 'p1';
   const wrap = el('div');
   const draw = () => {
-    const head = el('button.item.small', { type: 'button', 'data-nav': true }, el('span', { text: 'Player' }), el('span.val', { text: `◂ ${p === 'p1' ? 'Player 1' : 'Player 2'} ▸` }));
+    const head = el('button.item.small', { type: 'button', 'data-nav': true }, el('span', { text: () => tr('Player') }), el('span.val', { text: () => `◂ ${p === 'p1' ? tr('Player 1') : tr('Player 2')} ▸` }));
     head.onAdjust = () => { p = p === 'p1' ? 'p2' : 'p1'; draw(); setFocus($('[data-nav]', wrap), true); };
     head.addEventListener('click', () => head.onAdjust(1));
     const grid = el('div.keys');
     for (const a of ACTIONS) {
-      grid.append(el('span', { text: labels[a] }));
+      grid.append(el('span', { text: () => tr(labels[a]) }));
       for (let slot = 0; slot < 2; slot++) {
         const code = (settings.keys[p][a] || [])[slot];
-        const k = el('button.k', { type: 'button', 'data-nav': true, text: keyLabel(code) });
+        let wait = false;
+        const k = el('button.k', { type: 'button', 'data-nav': true, text: () => (wait ? tr('press a key…') : keyLabel(code)) });
         k.onActivate = () => {
-          k.classList.add('wait'); k.textContent = 'press a key…';
+          wait = true; k.classList.add('wait'); relabel(k);
           capture = (c) => {
             capture = null;
             if (c !== 'Escape') {
@@ -1292,6 +1309,13 @@ async function boot() {
   if (server.continues >= 0) for (const d of Object.values(Camp.DIFF)) d.continues = server.continues;
   if (server.title) document.title = server.title;
   settings = Settings.load(server);
+  setLang(pickLang(settings.lang));
+  mountFlags(saveLang);
+  onLang(() => {
+    if (!screen) return;
+    relabel(screen.root);
+    if (screen.relabel) screen.relabel();
+  });
   applySettings();
   setBackdrop(1 + ((Math.random() * LEVEL_COUNT) | 0));
   titleScreen();

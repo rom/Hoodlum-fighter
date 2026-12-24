@@ -24,6 +24,7 @@ Go binary.
 * Keyboard (rebindable, two players), gamepads and touch controls; themes,
   colours, audio and video settings.
 * Responsive: phones, tablets, desktops and 4K TVs.
+* In English and Swedish: follows the browser, or pick a flag in the top right corner.
 * Works standalone or in the
   [arcade launcher](https://github.com/rom/arcadelauncher).
 

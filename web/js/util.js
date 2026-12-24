@@ -1,5 +1,7 @@
 // Small shared helpers: math, seeded random numbers and colours.
 
+import { lang } from './i18n.js';
+
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -78,7 +80,10 @@ export function hueRotate(c, deg) {
 export function $(sel, root = document) { return root.querySelector(sel); }
 export function $$(sel, root = document) { return Array.from(root.querySelectorAll(sel)); }
 
-/** Create an element: el('div.cls#id', {attr}, ...children). */
+/**
+ * Create an element: el('div.cls#id', {attr}, ...children). An attribute
+ * given as a function is read again by relabel(), after a language change.
+ */
 export function el(spec, attrs, ...kids) {
   const m = /^([a-z0-9]+)?((?:[.#][\w-]+)*)$/i.exec(spec) || [];
   const node = document.createElement(m[1] || 'div');
@@ -90,6 +95,7 @@ export function el(spec, attrs, ...kids) {
     for (const [k, v] of Object.entries(attrs)) {
       if (v === undefined || v === null || v === false) continue;
       if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+      else if (typeof v === 'function') { (node.liveAttrs ||= []).push([k, v]); showLive(node); }
       else if (k === 'text') node.textContent = v;
       else if (k === 'dataset') Object.assign(node.dataset, v);
       else node.setAttribute(k, v === true ? '' : v);
@@ -102,6 +108,19 @@ export function el(spec, attrs, ...kids) {
   return node;
 }
 
-export function fmtInt(n) {
-  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+function showLive(node) {
+  for (const [k, fn] of node.liveAttrs || []) if (k === 'text') node.textContent = fn(); else node.setAttribute(k, fn());
 }
+
+/** Show the live texts of an element and everything in it again. */
+export function relabel(root) {
+  showLive(root);
+  for (const n of $$('*', root)) showLive(n);
+}
+
+export function fmtInt(n) {
+  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, lang() === 'sv' ? '\u00a0' : ',');
+}
+
+/** A number with decimals as written in the current language. */
+export function fmtDec(s) { return lang() === 'sv' ? String(s).replace('.', ',') : String(s); }

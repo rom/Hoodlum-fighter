@@ -66,8 +66,11 @@ func TestClientFilesEmbedded(t *testing.T) {
 		}
 	}
 	entries, _ := fs.ReadDir(web.FS(), "js")
-	imp := regexp.MustCompile(`from '\./([a-z]+\.js)'`)
+	imp := regexp.MustCompile(`from '\./([a-z0-9/]+\.js)'`)
 	for _, e := range entries {
+		if e.IsDir() { // lang/
+			continue
+		}
 		src := readClient(t, "js/"+e.Name())
 		for _, m := range imp.FindAllStringSubmatch(src, -1) {
 			if _, err := fs.Stat(web.FS(), "js/"+m[1]); err != nil {

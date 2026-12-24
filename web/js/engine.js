@@ -13,6 +13,7 @@ import { makeDims, makeLook, makeChains, stepChains, solve, copyPose, blendPose 
 import { PoseBook } from './poses.js';
 import { buildNormals } from './fighters.js';
 import { clamp, lerp, sign } from './util.js';
+import { N_ } from './i18n.js';
 
 export const WORLD_W = 2000;
 export const FLOOR = 600;
@@ -213,9 +214,9 @@ export class Fight {
     switch (this.phase) {
       case 'intro':
         if (this.pt === 1) { a.setState('intro'); b.setState('intro'); }
-        if (this.pt === 70) this.emit({ t: 'announce', text: this.finalRound ? 'FINAL ROUND' : `ROUND ${this.round}` });
+        if (this.pt === 70) this.emit({ t: 'announce', text: this.finalRound ? N_('FINAL ROUND') : N_('ROUND {n}'), p: { n: this.round } });
         if (this.pt === 140) {
-          this.emit({ t: 'announce', text: 'FIGHT!', big: true });
+          this.emit({ t: 'announce', text: N_('FIGHT!'), big: true });
           this.phase = 'fight'; this.pt = 0;
           for (const f of this.f) { f.setState('stand'); f.buf.consumeAll(30); }
         }
@@ -261,13 +262,13 @@ export class Fight {
     if (reason === 'time') {
       const pa = a.hp / a.maxHp, pb = b.hp / b.maxHp;
       winner = Math.abs(pa - pb) < 0.001 ? null : pa > pb ? 0 : 1;
-      this.emit({ t: 'announce', text: 'TIME!' });
+      this.emit({ t: 'announce', text: N_('TIME!') });
       this.emit({ t: 'sfx', name: 'timeUp' });
       for (const f of this.f) if (!f.busy) f.setState('stand');
     } else {
       winner = loser === 0 ? 1 : 0;
       if (a.hp <= 0 && b.hp <= 0) winner = null;
-      this.emit({ t: 'announce', text: winner === null ? 'DOUBLE K.O.' : 'K.O.', big: true });
+      this.emit({ t: 'announce', text: winner === null ? N_('DOUBLE K.O.') : N_('K.O.'), big: true });
     }
     if (winner !== null) this.wins[winner]++;
     const perfect = winner !== null && this.f[winner].hp >= this.f[winner].maxHp;
@@ -542,7 +543,7 @@ export class Fight {
     const cost = isSuper ? 0 : 10;
     if (!isSuper && f.stamina < cost) {
       // too tired: the special fizzles
-      this.emit({ t: 'text', text: 'TIRED!', side: f.side, color: '#8fd' });
+      this.emit({ t: 'text', text: N_('TIRED!'), side: f.side, color: '#8fd' });
       this.sfx('menuError', f.x, 0.3);
       f.stamina = Math.max(0, f.stamina - 2);
       return false;
@@ -740,7 +741,7 @@ export class Fight {
   startThrow(f, o, back, special = null, m = null) {
     // throw tech: the defender pressed a throw at nearly the same time
     if (!special && o.buf.pressed(BIT.HP, 5) && (o.buf.dirNow === 4 || o.buf.dirNow === 6) && o.state !== 'dizzy') {
-      this.emit({ t: 'text', text: 'TECH!', side: o.side, color: '#9cf' });
+      this.emit({ t: 'text', text: N_('TECH!'), side: o.side, color: '#9cf' });
       this.sfx('parry', (f.x + o.x) / 2, 0.6);
       f.vx = -6 * f.facing; o.vx = -6 * o.facing;
       f.setState('blockstun'); f.stunFrames = 14; o.setState('blockstun'); o.stunFrames = 14;
@@ -1110,7 +1111,7 @@ export class Fight {
     // counter stance: a strike during the window is answered
     if (o.state === 'special' && o.move && o.move.data.kind === 'counter' && o.t >= (o.move.data.st || 3) && o.t < (o.move.data.st || 3) + o.move.data.ac && !proj && !h.isThrow) {
       o.move.connected = true;
-      this.emit({ t: 'text', text: 'COUNTER!', side: o.side, color: '#ffd23f', big: true });
+      this.emit({ t: 'text', text: N_('COUNTER!'), side: o.side, color: '#ffd23f', big: true });
       this.sfx('parry', o.x, 1);
       this.freeze = 16;
       o.flash = 8;
@@ -1164,7 +1165,7 @@ export class Fight {
     if (o.def.mega && !o.phase2 && o.hp > 0 && o.hp < o.maxHp * 0.4 && !this.training) {
       o.phase2 = true;
       o.meter = 200;
-      this.emit({ t: 'announce', text: 'OVERLORD UNLEASHED', big: true });
+      this.emit({ t: 'announce', text: N_('OVERLORD UNLEASHED'), big: true });
       this.emit({ t: 'sfx', name: 'rage', pan: 0, intensity: 1 });
       this.emit({ t: 'shake', amt: 10 });
       this.emit({ t: 'excite', v: 1 });
@@ -1174,7 +1175,7 @@ export class Fight {
     o.stats.perfect = false;
     if (o.comboTaken > att.stats.maxCombo) att.stats.maxCombo = o.comboTaken;
     if (o.comboTaken >= 2) this.emit({ t: 'combo', n: o.comboTaken, side: att.side });
-    if (counter) this.emit({ t: 'text', text: 'COUNTER HIT', side: att.side, color: '#ff5050' });
+    if (counter) this.emit({ t: 'text', text: N_('COUNTER HIT'), side: att.side, color: '#ff5050' });
     att.meter = Math.min(200, att.meter + (h.isSuper ? 0 : 5 + h.power * 5));
     o.meter = Math.min(200, o.meter + 2 + dmg * 0.03);
     o.flash = 5;
@@ -1197,7 +1198,7 @@ export class Fight {
     if (o.hp <= 0) { this.knockout(att, o, h); return; }
     if (o.stun >= 420 && o.grounded && !h.kd && !h.launch) {
       o.setState('dizzy'); o.stun = 0; o.vx = 0;
-      this.emit({ t: 'text', text: 'DIZZY!', side: o.side, color: '#ffd23f', big: true });
+      this.emit({ t: 'text', text: N_('DIZZY!'), side: o.side, color: '#ffd23f', big: true });
       this.sfx('stun', o.x, 0.8);
       return;
     }
