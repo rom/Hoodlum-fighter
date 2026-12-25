@@ -16,8 +16,11 @@ Go binary.
 * **Six difficulties**: super easy, easy, normal, hard, super hard, insane,
   with a **Top 10** per difficulty.
 * **Versus** (player vs CPU, two players, CPU vs CPU) and **Training**.
-* Procedural graphics: skeletal, vector-drawn fighters with cloth and hair
-  physics, 40 animated stages with weather and parallax, hit sparks,
+* **3D fighters** (WebGL): lit, shadowed models with faces, clothes, hair
+  and cloth physics, glow from fireballs and supers, reflections on wet
+  streets, camera push-ins on supers and KOs. Or the classic 2D drawings,
+  which are also the fallback without WebGL.
+* 40 animated, painted stages with weather and parallax, hit sparks,
   super flashes and slow-motion KOs. Rendered at native resolution up to 4K.
 * Synthesised music for every level and boss, sound effects and an
   announcer, without any audio files.
@@ -29,8 +32,12 @@ Go binary.
 
 | | |
 |---|---|
-| ![Character select](docs/images/select.jpg) | ![A fight](docs/images/gameplay.jpg) |
-| ![A combo](docs/images/combo.jpg) | ![Results](docs/images/tally.jpg) |
+| ![Character select with a turning 3D model](docs/images/select.jpg) | ![A fight in 3D](docs/images/gameplay.jpg) |
+| ![A super move: the camera pushes in](docs/images/super.jpg) | ![A combo](docs/images/combo.jpg) |
+
+<p align="center">
+  <img src="docs/images/roster.jpg" alt="The twenty fighters as 3D models" width="900">
+</p>
 
 ## Quick start
 
@@ -73,3 +80,8 @@ make test
 runs `go vet`, the Go tests and the JavaScript tests (`node --test`, Node
 20 or later). `bin/hoodlum-fighter -static-dir web -sandbox=false` serves
 the client from disk so edits show up on reload.
+
+The 3D fighters use [three.js](https://threejs.org) (MIT licence, see
+`web/js/vendor/three.LICENSE`), bundled into one file;
+`scripts/build-three.sh` rebuilds it. Everything else is written for
+this game.

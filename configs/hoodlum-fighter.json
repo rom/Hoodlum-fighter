@@ -37,6 +37,7 @@
     "roundTime": 99,
     "touchControls": "auto",
     "theme": "neon",
+    "graphics": "3d",
     "music": true,
     "announcer": true,
     "runTokenTTL": "168h",

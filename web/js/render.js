@@ -14,6 +14,13 @@ import { outlined } from './fx.js';
 
 export const VIEW_H = 720;
 
+// The 3D renderer (render3d.js) is loaded on demand; until then, or when
+// WebGL is not available, fighters are drawn in 2D.
+let GFX = null;
+/** Install (or remove, with null) the 3D renderer module and its shared Gfx3D. */
+export function setGfx3D(mod) { GFX = mod; }
+export function using3D() { return !!(GFX && !GFX.gfx.lost); }
+
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -24,6 +31,7 @@ export class Renderer {
     this.hpShown = [1, 1];
     this.hpTrail = [1, 1];
     this.portraits = new Map();
+    this.zoom = 1; this.zoomX = 640; this.zoomY = 360;
     this.resize();
   }
 
@@ -72,9 +80,13 @@ export class Renderer {
     const sx = sh ? (Math.random() - 0.5) * sh * 1.6 : 0, sy = sh ? (Math.random() - 0.5) * sh * 1.6 : 0;
     const camX = clamp(fight.camX, W / 2, WORLD_W - W / 2);
     const camY = fight.camY || 0;
-    const view = { w: W, h: VIEW_H, scale: this.scale, camX, camY, t: time, shake: { x: sx, y: sy } };
+    this.updateZoom(fight, fx, W, camX, camY);
+    const zoom = { z: this.zoom, x: this.zoomX, y: this.zoomY };
+    const view = { w: W, h: VIEW_H, scale: this.scale, camX, camY, t: time, shake: { x: sx, y: sy }, zoom };
+    const gl = using3D() ? GFX : null;
     ctx.save();
     ctx.translate(sx, sy);
+    if (zoom.z !== 1) { ctx.translate(zoom.x, zoom.y); ctx.scale(zoom.z, zoom.z); ctx.translate(-zoom.x, -zoom.y); }
     if (stage) {
       stage.excite = fx.excite;
       stage.drawBack(ctx, view);
@@ -102,7 +114,7 @@ export class Renderer {
         // aura behind the super user
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const c = f.toWorld(f.j.hip);
+        const c = f.toWorld(f.j ? f.j.hip : [0, -f.dims.H * 0.5]);
         const g = ctx.createRadialGradient(c[0], c[1] - f.dims.H * 0.2, 10, c[0], c[1] - f.dims.H * 0.2, f.dims.H * 0.75);
         g.addColorStop(0, f.def.fx + 'aa'); g.addColorStop(1, f.def.fx + '00');
         ctx.fillStyle = g;
@@ -116,11 +128,21 @@ export class Renderer {
         drawFighter(ctx, { ...f, x: f.x + Math.sin(time * 9) * 3, y: FLOOR - f.y, flash: 0, chains: null, j: null }, { flat: '#ff2040', alpha: 0.35 });
         ctx.restore();
       }
+      if (gl) continue;
       const view2 = { ...f, y: FLOOR - f.y };
       drawFighter(ctx, view2, { alpha: f.alpha < 1 ? f.alpha : undefined });
       f.j = view2.j;
-      if (f.state === 'dizzy') drawDizzy(ctx, f, time);
     }
+    if (gl) {
+      // the 3D fighters, rendered with the same camera, over the stage and under the effects
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const img = gl.gfx.fight.render(fight, stage, { ...view, w: W, scale: this.scale }, fx);
+      const pw = Math.round(W * this.scale), ph = Math.round(VIEW_H * this.scale);
+      ctx.drawImage(img, 0, 0, pw, ph, this.offX + sx * this.scale, this.offY + sy * this.scale, pw, ph);
+      ctx.restore();
+    }
+    for (const f of fight.f) if (f.state === 'dizzy' && f.j && f.alpha > 0.01) drawDizzy(ctx, f, time);
     fx.drawWhips(ctx, fight);
     fx.drawProjectiles(ctx, fight.projectiles, fight.frame);
     fx.drawWorld(ctx);
@@ -131,6 +153,22 @@ export class Renderer {
     this.drawHud(fight, hud || {}, time);
     fx.drawOverlay(ctx, W, VIEW_H, fight);
     this.end();
+  }
+
+  /** Camera zoom: pushes in on the fighter starting a super and on the loser of a round. */
+  updateZoom(fight, fx, W, camX, camY) {
+    let target = 1, f = null;
+    if (fight.superFreeze > 0 && fx.superFlash) { target = 1.16; f = fight.f[fx.superFlash.side]; }
+    else if (fight.phase === 'ko' && fight.timeScale < 1) { target = 1.1; f = fight.f.find((o) => o.hp <= 0) || fight.f[0]; }
+    if (this.cameraFx === false) target = 1;
+    const k = target > this.zoom ? 0.16 : 0.08;
+    this.zoom += (target - this.zoom) * k;
+    if (Math.abs(this.zoom - 1) < 0.002 && target === 1) this.zoom = 1;
+    if (f) {
+      const fxp = clamp(W / 2 + (f.x - camX), W * 0.2, W * 0.8);
+      const fyp = clamp(FLOOR - f.y - f.dims.H * 0.55 - camY, VIEW_H * 0.25, VIEW_H * 0.75);
+      this.zoomX += (fxp - this.zoomX) * 0.2; this.zoomY += (fyp - this.zoomY) * 0.2;
+    }
   }
 
   // --- HUD ----------------------------------------------------------------------------------
@@ -394,6 +432,17 @@ export function portraitCanvas(def, look, size = 160, alt = 0) {
   return c;
 }
 
+// 3D showcases are pooled: a screen shows at most two at a time, and a pooled
+// one frees its previous model's GPU memory when it is given a new fighter.
+const S3_POOL = [];
+let s3Next = 0;
+function pooledShowcase3D() {
+  if (S3_POOL.length && S3_POOL[0].gfx !== GFX.gfx) { for (const s of S3_POOL) s.dispose(); S3_POOL.length = 0; }
+  const i = s3Next++ % 4;
+  if (!S3_POOL[i]) S3_POOL[i] = new GFX.Showcase3D(GFX.gfx);
+  return S3_POOL[i];
+}
+
 /** Live showcase of a fighter (select screen): call every frame. */
 export class Showcase {
   constructor(canvas) {
@@ -433,8 +482,18 @@ export class Showcase {
     ctx.restore();
     f.j = solve(pose, this.dims);
     if (f.chains) stepChains(f);
+    if (using3D()) {
+      // turning 3D model, rendered by the shared WebGL renderer
+      if (!this.s3 || this.s3.gfx !== GFX.gfx) this.s3 = pooledShowcase3D();
+      this.s3.set(this.def, this.look, this.dims);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.s3.draw(ctx, c.width, c.height, f, this.t / 60);
+      return;
+    }
     drawFighter(ctx, f, {});
   }
+
+  dispose() { this.s3 = null; }
 }
 
 

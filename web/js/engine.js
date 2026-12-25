@@ -193,7 +193,7 @@ export class Fight {
       f.x = clamp(f.x, 45, WORLD_W - 45);
       if (f.flash > 0) f.flash--;
       if (f.inv > 0) f.inv--;
-      stepChains(f);
+      stepChains(f, FLOOR - f.y);
       // stamina regeneration and stun decay
       if (f.state !== 'attack' && f.state !== 'special' && f.state !== 'dash') f.stamina = Math.min(f.staminaMax, f.stamina + f.staminaRegen);
       if (f.stunDecay > 0) f.stunDecay--; else f.stun = Math.max(0, f.stun - 1.2);

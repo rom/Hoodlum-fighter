@@ -4,11 +4,15 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -16,6 +20,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rom/hoodlum-fighter/internal/config"
@@ -39,6 +44,7 @@ type Server struct {
 	csp     string
 	mux     *http.ServeMux
 	started time.Time
+	gzCache sync.Map // static file name + ETag -> gzip bytes
 }
 
 // New creates the server. secret keys the run tokens.
@@ -382,12 +388,85 @@ func (s *Server) static() http.Handler {
 		}
 		h := w.Header()
 		h.Set("Cache-Control", "no-cache")
-		h.Set("ETag", `"`+strconv.FormatInt(st.ModTime().UnixNano(), 36)+"-"+strconv.FormatInt(st.Size(), 36)+"-"+Version+`"`)
+		etag := strconv.FormatInt(st.ModTime().UnixNano(), 36) + "-" + strconv.FormatInt(st.Size(), 36) + "-" + Version
 		if strings.HasSuffix(name, ".webmanifest") {
 			h.Set("Content-Type", "application/manifest+json")
 		}
+		if compressible(name) && st.Size() >= 1024 {
+			h.Add("Vary", "Accept-Encoding")
+			if acceptsGzip(r) {
+				if gz := s.gzipped(name, etag, rs); gz != nil {
+					h.Set("Content-Encoding", "gzip")
+					h.Set("ETag", `"`+etag+`-gz"`)
+					if h.Get("Content-Type") == "" {
+						if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
+							h.Set("Content-Type", ct)
+						}
+					}
+					http.ServeContent(w, r, name, st.ModTime(), bytes.NewReader(gz))
+					return
+				}
+			}
+		}
+		h.Set("ETag", `"`+etag+`"`)
 		http.ServeContent(w, r, name, st.ModTime(), rs)
 	})
+}
+
+// compressible reports whether a static file is text worth compressing.
+func compressible(name string) bool {
+	switch path.Ext(name) {
+	case ".js", ".css", ".html", ".svg", ".json", ".webmanifest":
+		return true
+	}
+	return false
+}
+
+// acceptsGzip reports whether the client accepts gzip (and did not give it q=0).
+func acceptsGzip(r *http.Request) bool {
+	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+		enc, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if !strings.EqualFold(strings.TrimSpace(enc), "gzip") {
+			continue
+		}
+		for _, p := range strings.Split(params, ";") {
+			k, v, _ := strings.Cut(strings.TrimSpace(p), "=")
+			if strings.EqualFold(k, "q") {
+				if q, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && q == 0 {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// gzipped returns the gzip-compressed content of a static file, compressing
+// it on first use. The cache is keyed by the file's ETag, so a changed file
+// (with -static-dir) is compressed again.
+func (s *Server) gzipped(name, etag string, rs io.ReadSeeker) []byte {
+	key := name + "\x00" + etag
+	if v, ok := s.gzCache.Load(key); ok {
+		return v.([]byte)
+	}
+	if _, err := rs.Seek(0, io.SeekStart); err != nil {
+		return nil
+	}
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if _, err := io.Copy(zw, rs); err != nil {
+		return nil
+	}
+	if err := zw.Close(); err != nil {
+		return nil
+	}
+	if _, err := rs.Seek(0, io.SeekStart); err != nil {
+		return nil
+	}
+	b := buf.Bytes()
+	s.gzCache.Store(key, b)
+	return b
 }
 
 // LoadOrCreateSecret returns the configured secret or a random key kept in

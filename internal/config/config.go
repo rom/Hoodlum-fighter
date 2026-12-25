@@ -37,6 +37,10 @@ const LevelCount = 40
 // Themes are the colour themes of the client (web/js/settings.js).
 var Themes = []string{"neon", "classic", "sunset", "toxic", "ice", "blood", "mono"}
 
+// GraphicsModes are the ways the client can draw the fighters: 3D models
+// (WebGL, with an automatic fallback to 2D) or the classic 2D drawings.
+var GraphicsModes = []string{"3d", "2d"}
+
 // Config is the complete server configuration.
 type Config struct {
 	Listen            string   `json:"listen"`
@@ -106,6 +110,9 @@ type Game struct {
 	TouchControls string `json:"touchControls"`
 	// Theme is the default colour theme.
 	Theme string `json:"theme"`
+	// Graphics is the default way to draw the fighters: "3d" or "2d".
+	// Players can change it in the settings.
+	Graphics string `json:"graphics"`
 	// Music and Announcer are the defaults for those switches in the client.
 	Music     bool `json:"music"`
 	Announcer bool `json:"announcer"`
@@ -154,6 +161,7 @@ func Default() *Config {
 			RoundTime:         99,
 			TouchControls:     "auto",
 			Theme:             "neon",
+			Graphics:          "3d",
 			Music:             true,
 			Announcer:         true,
 			RunTokenTTL:       Duration{7 * 24 * time.Hour},
@@ -289,6 +297,7 @@ func (c *Config) bind(fs *flag.FlagSet) {
 	fs.IntVar(&c.Game.RoundTime, "round-time", c.Game.RoundTime, "default round time in `seconds` (0 = unlimited, else 20..99)")
 	fs.StringVar(&c.Game.TouchControls, "touch-controls", c.Game.TouchControls, "on-screen controls: auto, on, off")
 	fs.StringVar(&c.Game.Theme, "theme", c.Game.Theme, "default colour `theme`: "+strings.Join(Themes, ", "))
+	fs.StringVar(&c.Game.Graphics, "graphics", c.Game.Graphics, "default fighter `graphics`: "+strings.Join(GraphicsModes, ", "))
 	fs.BoolVar(&c.Game.Music, "music", c.Game.Music, "music on by default")
 	fs.BoolVar(&c.Game.Announcer, "announcer", c.Game.Announcer, "announcer voice on by default")
 	fs.Var(&c.Game.RunTokenTTL, "run-token-ttl", "how long a run may take before its score is refused (`duration`)")
@@ -389,6 +398,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Game.RoundTime != 0 && (c.Game.RoundTime < 20 || c.Game.RoundTime > 99) {
 		bad("game.roundTime: %d (0 or 20..99)", c.Game.RoundTime)
+	}
+	if !contains(GraphicsModes, c.Game.Graphics) {
+		bad("game.graphics: %q (want one of %s)", c.Game.Graphics, strings.Join(GraphicsModes, ", "))
 	}
 	if !contains(Themes, c.Game.Theme) {
 		bad("game.theme: %q (want one of %s)", c.Game.Theme, strings.Join(Themes, ", "))

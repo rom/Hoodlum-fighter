@@ -101,8 +101,9 @@ func TestGameOptionValidation(t *testing.T) {
 	c.Game.RoundTime = 5
 	c.Game.Theme = "plaid"
 	c.Game.Continues = -2
+	c.Game.Graphics = "4d"
 	err := c.Validate()
-	for _, want := range []string{"roundsToWin", "roundTime", "theme", "continues"} {
+	for _, want := range []string{"roundsToWin", "roundTime", "theme", "continues", "graphics"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %v", want, err)
 		}

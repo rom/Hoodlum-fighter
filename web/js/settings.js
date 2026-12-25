@@ -36,6 +36,7 @@ export function defaults(server = {}) {
     theme: server.theme && THEMES[server.theme] ? server.theme : 'neon',
     accent: '',
     hudScale: 1,
+    graphics: server.graphics === '2d' ? '2d' : '3d', // 3d | 2d fighters
     quality: 'auto', // auto | high | medium | low
     effects: 1, // particle amount 0.3..1
     shake: true,
@@ -57,6 +58,7 @@ export function load(server) {
     const out = { ...d, ...s };
     out.keys = { p1: { ...d.keys.p1, ...(s.keys && s.keys.p1) }, p2: { ...d.keys.p2, ...(s.keys && s.keys.p2) } };
     if (!THEMES[out.theme]) out.theme = d.theme;
+    if (out.graphics !== '2d' && out.graphics !== '3d') out.graphics = d.graphics;
     return out;
   } catch { return d; }
 }

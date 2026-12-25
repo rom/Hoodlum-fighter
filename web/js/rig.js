@@ -1021,8 +1021,12 @@ export function makeChains(def) {
   return ch.map((c) => ({ ...c, chain: new Chain(c.n, c.seg, { grav: 0.6, damp: c.kind === 'cloth' ? 0.82 : 0.9 }) }));
 }
 
-/** Advance chains with the fighter's current joints (call once per sim frame). */
-export function stepChains(f) {
+/**
+ * Advance chains with the fighter's current joints (call once per sim frame).
+ * baseY is the 2D y of the fighter's feet in the space the chains live in:
+ * the fight passes FLOOR - height, menus draw with the feet at y = 0.
+ */
+export function stepChains(f, baseY = f.y) {
   if (!f.chains || !f.chains.length) return;
   const j = f.j || solve(f.pose, f.dims, f.j);
   f.j = j;
@@ -1038,7 +1042,7 @@ export function stepChains(f) {
     else if (c.at === 'headBand') p = local(-r * 1.0, -r * 0.2);
     else if (c.at === 'neck') p = [j.neck[0] - 4, j.neck[1] + 6];
     else p = [j.hip[0] - f.dims.hipW, j.hip[1] - 4];
-    const wx = f.x + p[0] * f.facing, wy = f.y + p[1];
+    const wx = f.x + p[0] * f.facing, wy = baseY + p[1];
     const wind = -f.vx * 0.12 - f.facing * 0.25;
     c.chain.step(wx, wy, -f.facing * 0.6, 0.5, wind);
   }

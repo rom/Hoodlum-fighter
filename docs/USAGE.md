@@ -223,10 +223,13 @@ Kept per browser (local storage). The server sets the defaults (section 8).
   volume. Every level has its own generated music track; the title,
   select, versus, victory, game over, ending and high score screens have
   their own too.
-* **Video**: theme (Neon Nights, Arcade Classic, Sunset Strip, Toxic
-  Sewer, Cold Steel, Blood Moon, Film Noir), accent colour, render quality
-  (auto lowers the resolution when frames take too long), particle amount,
-  screen shake, FPS counter.
+* **Video**: fighters drawn as **3D models** (the default) or as **2D
+  classic** drawings, theme (Neon Nights, Arcade Classic, Sunset Strip,
+  Toxic Sewer, Cold Steel, Blood Moon, Film Noir), accent colour, render
+  quality (auto lowers the resolution and the shadow detail when frames
+  take too long), particle amount, screen shake and camera moves, FPS
+  counter. 3D needs WebGL 2; without it the game draws the fighters in 2D
+  and says so.
 
 <p align="center">
   <img src="images/settings.jpg" alt="Settings, controls tab: key bindings for player 1" width="640">
@@ -276,6 +279,7 @@ second prints the effective configuration, the third validates a file.
 | `game.roundTime` | `-round-time` | `99` | seconds per round (0 = unlimited, else 20–99) |
 | `game.continues` | `-continues` | `-1` | continues per arcade run (-1 = per difficulty) |
 | `game.theme` | `-theme` | `neon` | default colour theme |
+| `game.graphics` | `-graphics` | `3d` | default fighter graphics: `3d` (WebGL models, 2D fallback) or `2d` |
 | `game.music`, `game.announcer` | `-music`, `-announcer` | `true` | default switches |
 | `game.touchControls` | `-touch-controls` | `auto` | `auto`, `on`, `off` |
 | `game.scoresPerTable` | `-scores-per-table` | `10` | entries per table |

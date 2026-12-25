@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -32,6 +34,8 @@ func newTestServer(t *testing.T, mod func(*config.Config)) (*Server, http.Handle
 		"index.html":           {Data: []byte("<!doctype html><title>t</title>"), ModTime: time.Unix(1700000000, 0)},
 		"manifest.webmanifest": {Data: []byte("{}")},
 		"js/main.js":           {Data: []byte("export {}")},
+		"js/big.js":            {Data: []byte(strings.Repeat("export const answer = 42; // a compressible line\n", 200))},
+		"icons/icon.png":       {Data: bytes.Repeat([]byte{0x89, 'P', 'N', 'G'}, 600)},
 		".hidden":              {Data: []byte("secret")},
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -386,5 +390,42 @@ func TestLoadOrCreateSecret(t *testing.T) {
 	}
 	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", st.Mode().Perm())
+	}
+}
+
+// Text files are sent gzip-compressed to clients that accept it, with their
+// own ETag, and unchanged to the others.
+func TestStaticGzip(t *testing.T) {
+	_, h := newTestServer(t, nil)
+	plain := do(h, "GET", "/js/big.js", "", nil)
+	if plain.code != 200 || plain.hdr.Get("Content-Encoding") != "" || !strings.Contains(plain.hdr.Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("plain: %d %v", plain.code, plain.hdr)
+	}
+	gz := do(h, "GET", "/js/big.js", "", map[string]string{"Accept-Encoding": "br, gzip;q=0.8"})
+	if gz.code != 200 || gz.hdr.Get("Content-Encoding") != "gzip" || !strings.HasPrefix(gz.hdr.Get("Content-Type"), "text/javascript") {
+		t.Fatalf("gzip: %d %v", gz.code, gz.hdr)
+	}
+	if gz.hdr.Get("ETag") == plain.hdr.Get("ETag") {
+		t.Error("gzip and identity responses share an ETag")
+	}
+	zr, err := gzip.NewReader(strings.NewReader(gz.body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(zr)
+	if err != nil || string(b) != plain.body {
+		t.Fatalf("gzip body differs (%v)", err)
+	}
+	if len(gz.body)*3 > len(plain.body) {
+		t.Errorf("poor compression: %d of %d bytes", len(gz.body), len(plain.body))
+	}
+	if r := do(h, "GET", "/js/big.js", "", map[string]string{"Accept-Encoding": "gzip;q=0"}); r.hdr.Get("Content-Encoding") != "" {
+		t.Error("gzip sent despite q=0")
+	}
+	if r := do(h, "GET", "/js/big.js", "", map[string]string{"Accept-Encoding": "gzip", "If-None-Match": gz.hdr.Get("ETag")}); r.code != http.StatusNotModified {
+		t.Errorf("gzip revalidation: %d", r.code)
+	}
+	if r := do(h, "GET", "/icons/icon.png", "", map[string]string{"Accept-Encoding": "gzip"}); r.hdr.Get("Content-Encoding") != "" {
+		t.Error("PNG compressed")
 	}
 }
