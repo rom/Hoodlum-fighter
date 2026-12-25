@@ -1,7 +1,7 @@
 # Hoodlum Fighter: design and architecture
 
 <p align="center">
-  <img src="images/super.jpg" alt="A super move: the screen darkens and the banner GRAND ILLUSION crosses it" width="820">
+  <img src="images/super.jpg" alt="A super move in 3D: the camera pushes in on Vex, her pink glow lights both fighters and the wet street reflects them" width="820">
 </p>
 
 1. [Goals](#1-goals)
@@ -9,6 +9,7 @@
 3. [The server](#3-the-server)
 4. [The client](#4-the-client)
 5. [Characters: rig, poses and looks](#5-characters-rig-poses-and-looks)
+   * [3D models](#3d-models)
 6. [The fight engine](#6-the-fight-engine)
 7. [Input: devices, buffer and motions](#7-input-devices-buffer-and-motions)
 8. [The CPU opponent](#8-the-cpu-opponent)
@@ -23,7 +24,7 @@
 
 ## 1. Goals
 
-* A 2D one-on-one fighting game in the tradition of the early 1990s
+* A one-on-one fighting game on a 2D plane in the tradition of the early 1990s
   arcade fighters: joystick motions (quarter circles, dragon punches,
   charges, 360s), chains, cancels, juggles, supers, dizzies, throws and a
   large roster with distinct styles.
@@ -31,8 +32,10 @@
   end; the player's fighter grows stronger (XP, strength, stamina) with
   every won level.
 * No asset pipeline: every fighter, stage, effect, music track and sound
-  is generated in code, so the game is a few hundred kilobytes and works
-  offline once loaded.
+  is generated in code, so the whole client is about 1.3 MB (about
+  200 KB compressed) and works offline once loaded.
+* 3D fighters with real lighting and shadows, on hand-painted 2D stages,
+  with a classic 2D look as an option and as the fallback.
 * One static Go binary that serves the game, keeps the Top 10 and is
   hardened for the public internet; and a client that runs in any modern
   browser from a phone to a 4K TV.
@@ -53,7 +56,8 @@
  │   │    └─ rig.js  skeleton + drawing     │         │ /healthz                     │
  │   ├─ ai.js  CPU (virtual pad)            │         │ rate limits · plausibility   │
  │   ├─ render.js  camera, fighters, HUD    │         │ sandbox: Landlock, seccomp,  │
- │   ├─ fx.js  sparks, projectiles, texts   │         │ caps, no_new_privs           │
+ │   │    └─ render3d.js  3D fighters       │         │ caps, no_new_privs           │
+ │   ├─ fx.js  sparks, projectiles, texts   │         │                              │
  │   ├─ stages.js  40 procedural stages     │         └──────────────────────────────┘
  │   ├─ audio.js  synth music, SFX, voice   │
  │   └─ campaign.js · settings.js · api.js  │
@@ -75,7 +79,8 @@ sandbox and serves until `SIGTERM`.
   response carries a strict CSP (`script-src 'self'`, `style-src 'self'`,
   no inline code; the client sets styles only through the CSSOM),
   `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`,
-  COOP/CORP and `frame-ancestors`. Static files get an ETag. API POSTs must
+  COOP/CORP and `frame-ancestors`. Static files get an ETag, and text
+  files are sent gzip-compressed to browsers that accept it. API POSTs must
   be same-origin JSON of at most 16 KiB with no unknown fields.
 * **Run tokens** (`tokens.go`): `POST /api/run` returns
   `base64url(nonce | start time | difficulty | level | HMAC-SHA256)`. A
@@ -108,23 +113,32 @@ page references is embedded.
 
 ## 4. The client
 
-Plain ES modules, no framework, no build step, no third-party code. The
-page is `index.html` (a canvas, a layer for DOM screens, the touch
-controls) plus `css/style.css` and `js/*.js`.
+Plain ES modules, no framework and no build step. The page is
+`index.html` (a canvas, a layer for DOM screens, the touch controls) plus
+`css/style.css` and `js/*.js`. The only third-party code is
+[three.js](https://threejs.org) (MIT licence) for the 3D fighters: the
+parts the game uses, tree-shaken and minified into one committed file,
+`js/vendor/three.min.js` (578 KB, 144 KB compressed). It is loaded only
+when 3D is on. `scripts/build-three.sh` rebuilds it from the list in
+`tools/three/entry.js`.
 
-The fight is drawn on one canvas with Canvas 2D. Menus, the select
-screen, results and settings are DOM elements over the canvas, which
-keeps text crisp at every resolution and makes them accessible to mouse,
-touch, keyboard and gamepad alike.
+The fight is drawn on one canvas with Canvas 2D; the 3D fighters are
+rendered with WebGL into an off-screen canvas and composited into it
+(see [3D models](#3d-models)). Menus, the select screen, results and
+settings are DOM elements over the canvas, which keeps text crisp at
+every resolution and makes them accessible to mouse, touch, keyboard and
+gamepad alike.
 
 ## 5. Characters: rig, poses and looks
 
 <p align="center">
-  <img src="images/roster.jpg" alt="The twenty fighters in their stances" width="900">
+  <img src="images/classic-2d.jpg" alt="The classic 2D drawings: the same skeleton drawn with vector shapes" width="820">
 </p>
 
-Fighters are not sprites. Each is a 2D skeleton drawn with vector shapes
-every frame (`rig.js`):
+Fighters are not sprites. Each is a 2D skeleton (`rig.js`). In 2D
+classic mode it is drawn with vector shapes every frame, as below; in 3D
+mode the same skeleton is dressed in 3D geometry (see
+[3D models](#3d-models)).
 
 * **Proportions** (`makeDims`): height, build, muscle, belly, head size
   per fighter give limb lengths and radii; a 140 kg demolition worker and
@@ -159,6 +173,82 @@ every frame (`rig.js`):
   sampled from three keys (anticipation, hit, recovery) timed to the
   move's start-up/active/recovery frames; state changes blend over a few
   frames.
+
+### 3D models
+
+<p align="center">
+  <img src="images/roster.jpg" alt="The twenty fighters as 3D models in their stances" width="900">
+</p>
+
+The fight engine stays two-dimensional: positions, hit boxes and the
+skeleton are the 2D ones above, so the game plays the same in 2D and 3D.
+`render3d.js` dresses that skeleton in 3D geometry every frame:
+
+* **Body**: every bone (upper arm, forearm, hand, thigh, shin, foot, neck)
+  is a rigid part whose axis follows its two joints. Limbs are lathed
+  (`limbGeo`): rounded ends with the fighter's radii and a muscle bulge
+  that grows with the muscle stat. The torso is lofted through elliptical
+  rings (`loftGeo`): pelvis, waist, belly, chest and shoulders, wider for
+  heavy builds, with a bust for women and pecs on bare chests. The head
+  is one smooth loft from chin to crown with nose, brow ridge, ears, eyes
+  (white, iris, pupil), brows and mouth.
+* **Depth**: x and y come from the 2D joints; z puts the near arm and leg
+  in front of the body and the far ones behind it. Mirroring the model
+  for the facing keeps the near limbs near.
+* **Clothes and looks**: each costume colour becomes a material (matte
+  cotton, shiny leather jackets and boots, tights). Sleeves follow the
+  top (long, short, none), trousers the bottom (pants, baggy, shorts,
+  tights, gi), shoes have soles, boots have shafts. Hoods, pockets and
+  cords, collars, open jackets and vests, shirts and ties, belts with
+  buckles, chains, dog tags, wraps and gloves, and 13 hair styles (caps
+  cut to a hairline, spikes, mohawk fins, buns, afro, baseball caps,
+  beanies), beards, moustaches, goatees, glasses, earrings, scars,
+  headbands.
+* **Secondary motion**: the verlet chains (ponytails, dreads, scarves,
+  coat tails) become chains of capsules or cloth strips.
+* **Expressions**: eyes narrow when hurt, close on a KO and blink; the
+  mouth opens for shouts; brows frown.
+* **Effects on the model**: hit flashes and tints light the materials
+  (emissive), fades make them transparent.
+
+**Camera.** The 3D camera reproduces the stage painter's perspective
+exactly: it stands `ZP` = 900 units in front of the fight plane at the
+height of the stage's horizon, with an off-centre frustum so that one
+unit on the fight plane is one logical pixel and the floor line falls
+where the painted floor expects it. So 3D feet stand on the 2D floor and
+all 2D effects (sparks, fireballs, texts) line up with the 3D bodies.
+The camera pans and rises with the fight like the 2D one, and pushes in
+on the fighter starting a super and on the loser of a round (both in 2D
+and 3D; screen shake off turns it off).
+
+**Light.** Each stage sets the lights: a sky/ground hemisphere light
+tinted by the time of day, a key light from the stage's light direction
+that casts shadows, two neon rim lights from behind in the stage's sign
+colours, and a weak fill from the camera. Fireballs, beams, supers and
+the megaboss's second phase add coloured point lights, so a fireball
+lights both fighters as it flies. Tone mapping is ACES filmic.
+
+**Shadows and reflections.** Fighters cast shadows on an invisible floor
+that only shows shadows (over the painted floor) and on themselves; the
+head does not receive them, which keeps faces clean. On wet and polished
+floors the fighters are drawn mirrored under the floor first, then faded
+to the floor's reflectivity with one multiply pass.
+
+**Passes.** Each frame the shadow map is drawn once; then, in order, the
+reflections, the floor shadows and the two fighters, each fighter in its
+own pass with the depth buffer cleared, so the attacker is drawn in front
+as in 2D (render layers select what each pass draws). The result goes
+into the 2D canvas between the stage and the effects. Ghost afterimages,
+auras and the megaboss's red double stay 2D, behind the models.
+
+**Showcases.** The select and versus screens show the 3D models on a
+lit, slowly turning stand, rendered by the same WebGL renderer into
+their own canvases.
+
+**Fallbacks.** The module is loaded only when 3D is on and WebGL 2
+works; if not, or if the GPU drops the WebGL context, the 2D drawings
+take over at once. With quality "auto" the render scale and the shadow
+map size follow the frame time.
 
 ## 6. The fight engine
 
@@ -320,10 +410,15 @@ gets a native-resolution picture and a phone does not waste fill rate.
 With quality "auto" the client measures frame times and lowers the
 render scale when frames take too long (and raises it again).
 
-Draw order: stage background, shadows, afterimages, fighters (the
-attacker in front), auras, whips and chains, projectiles, particles,
+Draw order: stage background, shadows, afterimages, auras, fighters (3D
+or 2D, the attacker in front), whips and chains, projectiles, particles,
 stage foreground (rain, fog, vignette), HUD, overlay texts (combo
-counter, special names, announcer, super banner, flashes).
+counter, special names, announcer, super banner, flashes). A camera zoom
+(supers, KOs) applies to everything but the HUD.
+
+<p align="center">
+  <img src="images/tv-4k.jpg" alt="A fight at 3840 by 2160: Rico and Doc Volt as 3D models in a rainy alley" width="820">
+</p>
 
 The DOM screens use `clamp()`-based sizes from the viewport and media
 queries for portrait screens, and respect safe-area insets. Touch
@@ -367,7 +462,11 @@ menu gives training options, the move list and settings mid-fight.
   super of all 20 fighters entered as real motions through the buffer;
   air specials; full CPU-vs-CPU matches on all six difficulties (finite
   state, fighters inside the world, the match ends); the campaign
-  (bosses, progression); the megaboss's second phase.
+  (bosses, progression); the megaboss's second phase; every fighter and
+  costume building a 3D model, models following the skeleton through
+  whole CPU fights (finite, within reach), hit flashes and fades.
+* `go test` also checks that gzip is served for text files and that the
+  three.js bundle is embedded and free of `eval`.
 * Browser checks with Playwright (headless Chromium) during development:
   complete arcade runs including score submission, all screens at phone,
   desktop and 4K sizes, no console errors under the production CSP.
@@ -389,9 +488,11 @@ menu gives training options, the move list and settings mid-fight.
 | `web/js/rig.js`, `poses.js` | skeleton, drawing, animation |
 | `web/js/ai.js` | CPU opponent |
 | `web/js/render.js`, `fx.js` | camera, HUD, effects |
+| `web/js/render3d.js`, `web/js/vendor/` | 3D fighters, three.js bundle and licence |
+| `tools/three/` | the three.js parts bundled (see `scripts/build-three.sh`) |
 | `web/js/stages.js` | stages |
 | `web/js/audio.js` | music, sound effects, announcer |
 | `web/js/campaign.js`, `settings.js`, `api.js`, `util.js` | campaign, settings, server API, helpers |
 | `deploy/` | systemd units, SELinux module, AppArmor profile, arcade entry |
-| `scripts/` | installer, self-signed and Let's Encrypt certificates |
+| `scripts/` | installer, self-signed and Let's Encrypt certificates, three.js bundle |
 | `test/` | JavaScript tests |

@@ -3,6 +3,7 @@ package server
 import (
 	"io/fs"
 	"net/http"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -47,6 +48,11 @@ func TestClientServerAgree(t *testing.T) {
 			t.Errorf("theme %q missing in settings.js", th)
 		}
 	}
+	for _, g := range config.GraphicsModes {
+		if !strings.Contains(settings, "'"+g+"'") {
+			t.Errorf("graphics mode %q missing in settings.js", g)
+		}
+	}
 	ids := regexp.MustCompile(`(?m)^    id: '([a-z]+)'`).FindAllStringSubmatch(readClient(t, "js/fighters.js"), -1)
 	var got []string
 	for _, m := range ids {
@@ -65,21 +71,33 @@ func TestClientFilesEmbedded(t *testing.T) {
 			t.Errorf("index.html references missing %s", m[1])
 		}
 	}
-	entries, _ := fs.ReadDir(web.FS(), "js")
-	imp := regexp.MustCompile(`from '\./([a-z]+\.js)'`)
-	for _, e := range entries {
-		src := readClient(t, "js/"+e.Name())
+	// static and dynamic imports, including the vendored three.js bundle
+	imp := regexp.MustCompile(`(?:from |import\()'\./([a-z0-9/._-]+\.js)'`)
+	seen := 0
+	err := fs.WalkDir(web.FS(), "js", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(name, ".js") {
+			return err
+		}
+		seen++
+		src := readClient(t, name)
 		for _, m := range imp.FindAllStringSubmatch(src, -1) {
-			if _, err := fs.Stat(web.FS(), "js/"+m[1]); err != nil {
-				t.Errorf("%s imports missing %s", e.Name(), m[1])
+			if _, err := fs.Stat(web.FS(), path.Join(path.Dir(name), m[1])); err != nil {
+				t.Errorf("%s imports missing %s", name, m[1])
 			}
 		}
 		// the CSP forbids eval and inline handlers
 		for _, bad := range []string{"eval(", "new Function(", "innerHTML"} {
 			if strings.Contains(src, bad) {
-				t.Errorf("%s uses %s", e.Name(), bad)
+				t.Errorf("%s uses %s", name, bad)
 			}
 		}
+		return nil
+	})
+	if err != nil || seen < 15 {
+		t.Fatalf("walking js: %v (%d files)", err, seen)
+	}
+	if _, err := fs.Stat(web.FS(), "js/vendor/three.min.js"); err != nil {
+		t.Errorf("three.js bundle missing: %v", err)
 	}
 }
 

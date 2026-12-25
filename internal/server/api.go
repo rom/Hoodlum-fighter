@@ -79,6 +79,7 @@ type clientConfig struct {
 	RoundTime         int      `json:"roundTime"`
 	TouchControls     string   `json:"touchControls"`
 	Theme             string   `json:"theme"`
+	Graphics          string   `json:"graphics"`
 	Music             bool     `json:"music"`
 	Announcer         bool     `json:"announcer"`
 	RunTokenTTL       int      `json:"runTokenTTLSeconds"`
@@ -92,7 +93,7 @@ func (s *Server) apiConfig(w http.ResponseWriter, r *http.Request) {
 		ScoresPerTable: g.ScoresPerTable, MaxNameLength: g.MaxNameLength,
 		AllowLevelSelect: g.AllowLevelSelect, Continues: g.Continues,
 		RoundsToWin: g.RoundsToWin, RoundTime: g.RoundTime,
-		TouchControls: g.TouchControls, Theme: g.Theme, Music: g.Music, Announcer: g.Announcer,
+		TouchControls: g.TouchControls, Theme: g.Theme, Graphics: g.Graphics, Music: g.Music, Announcer: g.Announcer,
 		RunTokenTTL: int(g.RunTokenTTL.Seconds()),
 	})
 }

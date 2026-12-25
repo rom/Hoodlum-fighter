@@ -8,7 +8,7 @@ LDFLAGS := -s -w -X github.com/rom/hoodlum-fighter/internal/server.Version=$(VER
 # exists in cgo-free binaries. The result is a fully static executable.
 export CGO_ENABLED=0
 
-.PHONY: all build test test-go test-js vet run certs install uninstall docker clean
+.PHONY: three all build test test-go test-js vet run certs install uninstall docker clean
 
 all: build
 
@@ -40,6 +40,10 @@ uninstall:
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) -t hoodlum-fighter:$(VERSION) .
+
+# rebuild the vendored three.js bundle (needs Node.js and the npm registry)
+three:
+	scripts/build-three.sh
 
 clean:
 	rm -rf bin

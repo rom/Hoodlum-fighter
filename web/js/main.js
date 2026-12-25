@@ -10,7 +10,7 @@
 import { Devices, keyLabel, ACTIONS, DEFAULT_KEYS } from './input.js';
 import { Fight, Fighter } from './engine.js';
 import { CpuController } from './ai.js';
-import { Renderer, Showcase, portraitCanvas, VIEW_H } from './render.js';
+import { Renderer, Showcase, portraitCanvas, VIEW_H, setGfx3D, using3D } from './render.js';
 import { Effects } from './fx.js';
 import { FIGHTERS, BOSSES, ALL, byId, MOTION_TEXT } from './fighters.js';
 import { makeLook } from './rig.js';
@@ -61,9 +61,26 @@ function applySettings() {
   const q = { high: 1, medium: 0.75, low: 0.5 }[settings.quality];
   renderer.quality = q || autoQuality;
   renderer.resize();
+  renderer.cameraFx = settings.shake;
   updateTouch();
+  setGraphics(settings.graphics);
 }
 let autoQuality = 1;
+
+// 3D fighters: the WebGL renderer is loaded on first use; 2D is the fallback
+let gfx3d = null, gfx3dLoading = null;
+function setGraphics(mode) {
+  if (mode === '2d') { setGfx3D(null); return; }
+  if (gfx3d) { setGfx3D(gfx3d.lost() ? null : gfx3d.mod); gfx3d.mod.gfx.setQuality(renderer.quality); return; }
+  if (gfx3dLoading) return;
+  gfx3dLoading = import('./render3d.js').then((m) => {
+    if (!m.webglAvailable()) { toast('3D needs WebGL 2: using 2D graphics'); return; }
+    const gfx = new m.Gfx3D();
+    gfx3d = { mod: { gfx, Showcase3D: m.Showcase3D }, lost: () => gfx.lost };
+    gfx.canvas.addEventListener('webglcontextlost', () => { setGfx3D(null); toast('3D graphics stopped: using 2D'); });
+    if (settings.graphics !== '2d') { setGfx3D(gfx3d.mod); gfx.setQuality(renderer.quality); }
+  }).catch((e) => { console.warn('3D renderer unavailable', e); });
+}
 
 function saveSettings() { Settings.save(settings); applySettings(); }
 
@@ -488,6 +505,7 @@ function trackPerf(dt) {
   if (settings.quality !== 'auto' || document.hidden) return;
   if (avg > 0.024 && autoQuality > 0.5) { autoQuality = Math.max(0.5, autoQuality - 0.15); renderer.quality = autoQuality; renderer.resize(); }
   else if (avg < 0.0175 && autoQuality < 1) { autoQuality = Math.min(1, autoQuality + 0.05); renderer.quality = autoQuality; renderer.resize(); }
+  if (gfx3d) gfx3d.mod.gfx.setQuality(renderer.quality);
 }
 
 window.addEventListener('resize', () => { renderer.resize(); updateRotateHint(); });
@@ -1214,6 +1232,7 @@ function settingsScreen(back, tab = 'game') {
     content = [
       choice('Theme', Object.entries(Settings.THEMES).map(([k, t]) => [k, t.name]), get('theme'), set('theme')),
       choice('Accent colour', accents, get('accent'), set('accent')),
+      choice('Fighters', [['3d', '3D models'], ['2d', '2D classic']], get('graphics'), set('graphics')),
       choice('Render quality', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], get('quality'), set('quality')),
       slider('Particles', 0.3, 1, 0.1, get('effects'), set('effects')),
       choice('Screen shake', onOff, get('shake'), set('shake')),
@@ -1301,6 +1320,6 @@ async function boot() {
 }
 
 // debugging / automated tests hook (no secrets here)
-window.hoodlum = { get scene() { return scene; }, get screen() { return screen; }, settings: () => settings, devices, audio, startDemo };
+window.hoodlum = { get scene() { return scene; }, get screen() { return screen; }, settings: () => settings, devices, audio, startDemo, get gl() { return using3D(); } };
 
 boot();
